@@ -56,7 +56,7 @@ export function PayCreditCardDialog({ open, onOpenChange, card: cardProp, cards 
 
   const todayLocal = todayInTimeZone(timezone);
 
-  const { register, handleSubmit, reset, setValue, watch, control, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, reset, setValue, watch, control, formState: { errors } } = useForm<z.input<typeof schema>, unknown, FormData>({
     resolver: zodResolver(schema),
     defaultValues: { currency: nativeCurrency },
   });
@@ -65,7 +65,7 @@ export function PayCreditCardDialog({ open, onOpenChange, card: cardProp, cards 
   const watchAmount = watch("amount", 0);
   const watchRate = watch("exchange_rate", 0);
   const isUsd = watchCurrency === "USD";
-  const localEquivalent = isUsd && watchAmount && watchRate ? watchAmount * watchRate : null;
+  const localEquivalent = isUsd && watchAmount && watchRate ? Number(watchAmount) * Number(watchRate) : null;
   const outstandingAmount = card
     ? Number(isUsd ? card.balance_usd : card.balance)
     : 0;

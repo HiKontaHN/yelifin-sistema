@@ -19,6 +19,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ChangePasswordDialog } from "@/components/settings/change-password-dialog";
+import { todayInTimeZone } from "@/lib/date-utils";
 import { Building2, KeyRound, Loader2, Lock, Save } from "lucide-react";
 
 export default function ProfilePage() {
@@ -37,15 +38,24 @@ export default function ProfilePage() {
   const { updateProfile, isSaving } = useUpdateProfile();
   const timezone = useTimezone();
   const [displayName, setDisplayName] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
   const [passwordOpen, setPasswordOpen] = useState(false);
 
   useEffect(() => {
-    if (user) setDisplayName(user.display_name ?? "");
+    if (!user) return;
+    setDisplayName(user.display_name ?? "");
+    setDateOfBirth(user.date_of_birth ?? "");
   }, [user]);
+
+  const nameChanged = displayName.trim() !== (user?.display_name ?? "");
+  const birthDateChanged = dateOfBirth !== (user?.date_of_birth ?? "");
 
   const handleSave = async () => {
     try {
-      await updateProfile({ display_name: displayName.trim() || null });
+      await updateProfile({
+        ...(nameChanged && { display_name: displayName.trim() || null }),
+        ...(birthDateChanged && { date_of_birth: dateOfBirth }),
+      });
       await mutate();
       toast.success("Datos actualizados correctamente");
     } catch (err: any) {
@@ -80,8 +90,6 @@ export default function ProfilePage() {
       </Card>
     );
   }
-
-  const unchanged = displayName.trim() === (user.display_name ?? "");
 
   return (
     <div className="space-y-4 pb-28 md:space-y-6">
@@ -127,6 +135,20 @@ export default function ProfilePage() {
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="Tu nombre o apodo"
+                disabled={isSaving}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="dateOfBirth" className="text-xs text-muted-foreground font-normal">
+                Fecha de nacimiento
+              </Label>
+              <Input
+                id="dateOfBirth"
+                type="date"
+                autoComplete="bday"
+                value={dateOfBirth}
+                max={todayInTimeZone(timezone)}
+                onChange={(e) => setDateOfBirth(e.target.value)}
                 disabled={isSaving}
               />
             </div>
@@ -180,7 +202,7 @@ export default function ProfilePage() {
 
       {/* Save bar — mismo patrón que Mi Negocio */}
       <div className="fixed bottom-0 left-0 right-0 z-50 px-4 pb-4 pt-3 bg-background/95 backdrop-blur border-t md:static md:flex md:justify-end md:border-0 md:bg-transparent md:backdrop-blur-none md:px-0 md:pt-0 md:pb-0">
-        <Button className="w-full md:w-auto gap-2" onClick={handleSave} disabled={isSaving || unchanged}>
+        <Button className="w-full md:w-auto gap-2" onClick={handleSave} disabled={isSaving || (!nameChanged && !birthDateChanged)}>
           {isSaving
             ? <><Loader2 className="size-4 animate-spin" />Guardando…</>
             : <><Save className="size-4" />Guardar cambios</>

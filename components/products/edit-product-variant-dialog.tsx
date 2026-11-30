@@ -81,7 +81,7 @@ export function EditProductVariantDialog({
   const {
     register, handleSubmit, reset, watch,
     formState: { errors },
-  } = useForm<FormData>({ resolver: zodResolver(schema) });
+  } = useForm<z.input<typeof schema>, unknown, FormData>({ resolver: zodResolver(schema) });
 
   const priceOverrideValue = watch("price_override");
   const hasCustomPrice     = priceOverrideValue !== undefined;

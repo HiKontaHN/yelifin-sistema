@@ -40,6 +40,7 @@ function useAuthFetch() {
 
 export type UpdateProfileInput = {
   display_name?:      string | null;
+  date_of_birth?:     string;
   business_name?:     string | null;
   business_logo_url?: string | null;
   timezone?:          string;

@@ -4,7 +4,7 @@ import { neon } from "@neondatabase/serverless";
 import { adminAuth } from "@/lib/firebase-admin";
 import { verifyAuth, createErrorResponse, isAuthSuccess } from "@/lib/auth";
 import { MODULES, MODULE_SUBITEMS } from "@/lib/permissions";
-import { DEFAULT_LOCALE, DEFAULT_TIMEZONE, isValidTimeZone } from "@/lib/date-utils";
+import { DEFAULT_LOCALE, DEFAULT_TIMEZONE, ageOnCalendarDate, isCalendarDate, isValidTimeZone, todayInTimeZone } from "@/lib/date-utils";
 
 const sql = neon(process.env.DATABASE_URL!);
 
@@ -40,6 +40,7 @@ export async function GET(request: NextRequest) {
         u.firebase_uid,
         u.email,
         u.display_name,
+        to_char(u.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
         u.photo_url,
         u.is_active,
         u.created_at,
@@ -205,6 +206,7 @@ export async function GET(request: NextRequest) {
         firebase_uid: row.firebase_uid,
         email:        row.email,
         display_name: row.display_name,
+        date_of_birth: row.date_of_birth,
         photo_url:    row.photo_url,
         is_active:    row.is_active,
         created_at:   row.created_at,
@@ -279,9 +281,20 @@ export async function PATCH(request: NextRequest) {
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
 
   try {
-    const { userId, orgId, isOwner } = auth.data;
+    const { userId, orgId, isOwner, timezone: accountTimezone } = auth.data;
     const body = await request.json() as Record<string, unknown>;
     const has = (k: string) => k in body;
+
+    const dateOfBirth = body.date_of_birth;
+    if (has("date_of_birth")) {
+      const today = todayInTimeZone(accountTimezone);
+      if (!isCalendarDate(dateOfBirth) || dateOfBirth > today) {
+        return createErrorResponse("Fecha de nacimiento inválida", 400);
+      }
+      if (ageOnCalendarDate(dateOfBirth, today) < 18) {
+        return createErrorResponse("Debes tener al menos 18 años para usar HiKonta", 400);
+      }
+    }
 
     if (has("timezone")) {
       if (!isValidTimeZone(body.timezone)) {
@@ -297,9 +310,15 @@ export async function PATCH(request: NextRequest) {
       `;
     }
 
-    if (has("display_name")) {
-      const val = typeof body.display_name === "string" ? body.display_name.trim() || null : null;
-      await sql`UPDATE users SET display_name = ${val}, updated_at = NOW() WHERE id = ${userId}`;
+    if (has("display_name") || has("date_of_birth")) {
+      const displayName = typeof body.display_name === "string" ? body.display_name.trim() || null : null;
+      await sql`
+        UPDATE users
+        SET display_name = CASE WHEN ${has("display_name")} THEN ${displayName}::text ELSE display_name END,
+            date_of_birth = COALESCE(${dateOfBirth ?? null}::date, date_of_birth),
+            updated_at = NOW()
+        WHERE id = ${userId}
+      `;
     }
 
     const patchProfile =
@@ -333,7 +352,7 @@ export async function PATCH(request: NextRequest) {
 
     return Response.json({ message: "Perfil actualizado exitosamente" });
   } catch (error: any) {
-    console.error("PATCH /api/auth/me:", error);
+    console.error("PATCH /api/auth/me:", error?.code ?? "sin código");
     return createErrorResponse("Error al actualizar el perfil", 500);
   }
 }

@@ -106,7 +106,7 @@ export function EditProductDialog({
   const {
     register, handleSubmit, reset, watch, setValue,
     formState: { errors },
-  } = useForm<FormData>({
+  } = useForm<z.input<ReturnType<typeof createSchema>>, unknown, FormData>({
     resolver: zodResolver(createSchema(is_service)),
   });
 

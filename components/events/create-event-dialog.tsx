@@ -41,7 +41,7 @@ export function CreateEventDialog({ open, onOpenChange, onSuccess }: Props) {
   const {
     register, handleSubmit, reset,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({
+  } = useForm<z.input<typeof schema>, unknown, FormData>({
     resolver: zodResolver(schema),
     defaultValues: { fixed_cost: 0 },
   });

@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Sparkles, WalletCards, Handshake } from "lucide-react";
+import { ArrowLeft, CheckCircle2, WalletCards, Handshake } from "lucide-react";
 import { RegisterForm } from "@/components/auth/register-form";
 import { ForceLightMode } from "@/components/shared/force-light-mode";
 import { HiKontaIcon } from "@/components/shared/hikonta-icon";
@@ -48,33 +48,36 @@ function RegisterPageContent() {
   }
 
   return (
-    <main className="min-h-screen bg-white text-slate-950" style={{ colorScheme: "light" }}>
-      <Link href="/" className="fixed left-4 top-4 z-50 md:left-6 md:top-6">
-        <Button variant="ghost" size="icon" className="rounded-full bg-white/80 text-slate-900 shadow-sm backdrop-blur hover:bg-white">
-          <ArrowLeft className="size-5" />
-        </Button>
-      </Link>
+    <main className="bg-white text-slate-950" style={{ colorScheme: "light" }}>
+      <div className="grid min-h-dvh lg:grid-cols-[0.95fr_1.05fr]">
+        <section className="px-4 pb-5 sm:px-8 lg:flex lg:items-center lg:justify-center lg:pt-5">
+          <div className="mx-auto w-full max-w-lg">
+            <header className="sticky top-0 z-30 -mx-4 mb-4 flex items-center gap-2 border-b border-slate-100 bg-white px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:-mx-8 sm:px-8 lg:static lg:mx-0 lg:mb-3 lg:border-0 lg:p-0">
+              <Button asChild variant="ghost" size="icon" className="size-11 rounded-full text-slate-900 lg:size-9">
+                <Link href="/" aria-label="Volver al inicio">
+                  <ArrowLeft className="size-5" />
+                </Link>
+              </Button>
+              <Link href="/" className="flex min-h-11 items-center gap-2 lg:min-h-0" aria-label="HiKonta">
+                <HiKontaIcon className="size-8 rounded-lg lg:shadow-lg lg:shadow-blue-500/30" />
+                <HiKontaTitle className="h-5" />
+              </Link>
+            </header>
 
-      <div className="grid min-h-screen lg:grid-cols-[0.95fr_1.05fr]">
-        <section className="flex items-center justify-center px-5 py-10 sm:px-8 lg:py-8">
-          <div className="w-full max-w-md">
-            <Link href="/" className="mb-5 flex items-center gap-2">
-              <HiKontaIcon className="size-9 rounded-lg shadow-lg shadow-blue-500/30" />
-              <HiKontaTitle className="h-5" />
-            </Link>
-
-            <div className="mb-5 space-y-1.5">
-              <span className="inline-flex rounded-full bg-[#8cff00] px-3 py-1 text-xs font-bold text-black">
-                30 días gratis
-              </span>
-              <h1 className="text-3xl font-normal leading-tight text-black">Crea tu cuenta</h1>
-              <p className="text-sm leading-6 text-slate-600">
+            <div className="mb-3 space-y-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h1 className="text-2xl font-normal leading-tight text-black lg:text-3xl">Crea tu cuenta</h1>
+                <span className="hidden rounded-full bg-[#8cff00] px-3 py-1 text-xs font-bold text-black lg:inline-flex">
+                  30 días gratis
+                </span>
+              </div>
+              <p className="hidden text-sm leading-5 text-slate-600 lg:block">
                 Empieza a ordenar tu emprendimiento con inventario, clientes, ventas y reportes en un solo lugar.
               </p>
             </div>
 
             {partnerName && (
-              <div className="mb-5 flex items-center gap-2 rounded-xl border border-[#0068ff]/20 bg-[#0068ff]/5 px-4 py-3 text-sm text-slate-700">
+              <div className="mb-3 flex items-center gap-2 rounded-xl border border-[#0068ff]/20 bg-[#0068ff]/5 px-3 py-2 text-sm text-slate-700">
                 <Handshake className="size-4 shrink-0 text-[#0068ff]" />
                 Te estás uniendo a través de <span className="font-bold">{partnerName}</span>
               </div>
@@ -82,7 +85,7 @@ function RegisterPageContent() {
 
             <RegisterForm partnerCode={partnerCode} googleRegistration={searchParams.get("google") === "1"} />
 
-            <p className="mt-5 text-center text-sm text-slate-600">
+            <p className="mt-3 text-center text-sm text-slate-600">
               ¿Ya tienes una cuenta?{" "}
               <Link href="/login" className="font-bold text-[#0068ff] hover:underline">
                 Inicia sesión
@@ -101,7 +104,7 @@ function AuthRegisterPanel() {
   return (
     <section className="relative hidden overflow-hidden lg:block">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_35%_45%_at_12%_72%,rgba(114,231,234,0.35)_0%,transparent_72%),radial-gradient(circle_at_86%_24%,rgba(95,177,255,0.34)_0%,transparent_30%),linear-gradient(153deg,#b7fbf2_0%,#99baff_28%,#c7d2ff_46%,#f7f8ff_72%,#ffffff_100%)]" />
-      <div className="relative flex h-full min-h-screen flex-col justify-center px-12 py-16">
+      <div className="relative flex h-full flex-col justify-center px-12 py-10">
         <div className="max-w-xl">
           <h2 className="text-5xl font-normal leading-tight text-black">
             Bienvenido a <span className="rounded-md bg-[#0068ff] px-2 pb-1 text-white">HiKonta</span>
@@ -112,9 +115,7 @@ function AuthRegisterPanel() {
 
           <div className="mt-8 grid max-w-lg grid-cols-2 gap-4">
             <div className="rounded-xl border border-white/70 bg-white/70 p-4 shadow-[0_14px_35px_rgba(37,99,235,0.12)] backdrop-blur">
-              <div className="mb-3 flex size-10 items-center justify-center rounded-lg bg-[#0068ff] text-white">
-                <Sparkles className="size-5" />
-              </div>
+              <HiKontaIcon className="mb-3 size-10 rounded-lg" />
               <div className="text-3xl font-bold text-slate-900">30 días</div>
               <div className="mt-1 text-sm text-slate-600">de prueba Premium</div>
             </div>

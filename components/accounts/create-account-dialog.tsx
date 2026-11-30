@@ -44,7 +44,7 @@ export function CreateAccountDialog({ open, onOpenChange, onSuccess }: Props) {
   const {
     register, handleSubmit, reset, setValue,
     formState: { errors },
-  } = useForm<FormData>({
+  } = useForm<z.input<typeof schema>, unknown, FormData>({
     resolver: zodResolver(schema),
     defaultValues: { balance: 0, type: "CASH" },
   });

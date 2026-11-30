@@ -102,7 +102,7 @@ export function AddInventoryDialog({ product, open, onOpenChange, onSuccess }: P
   const {
     register, handleSubmit, reset, control, setValue,
     formState: { errors },
-  } = useForm<FormData>({
+  } = useForm<z.input<typeof schema>, unknown, FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       currency: "USD",

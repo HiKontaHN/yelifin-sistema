@@ -81,7 +81,7 @@ export function CreateProductVariantDialog({
   const {
     register, handleSubmit, reset, watch,
     formState: { errors },
-  } = useForm<FormData>({
+  } = useForm<z.input<typeof schema>, unknown, FormData>({
     resolver: zodResolver(schema),
     defaultValues: { variant_name: "", sku: "", price_override: "" },
   });

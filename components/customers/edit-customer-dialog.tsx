@@ -40,7 +40,7 @@ export function EditCustomerDialog({ customer, open, onOpenChange, onSuccess }: 
   const {
     register, handleSubmit, reset,
     formState: { errors },
-  } = useForm<FormData>({ resolver: zodResolver(schema) });
+  } = useForm<z.input<typeof schema>, unknown, FormData>({ resolver: zodResolver(schema) });
 
   useEffect(() => {
     if (customer && open) {

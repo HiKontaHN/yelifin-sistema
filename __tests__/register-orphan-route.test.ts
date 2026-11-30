@@ -31,15 +31,17 @@ jest.mock("@/lib/request-origin", () => ({
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/auth/register/route";
 
-function registerRequest() {
+const birthDate = "1992-02-29";
+
+function registerRequest(password: unknown = "Prueba!248", dateOfBirth = birthDate) {
   return new NextRequest("http://localhost/api/auth/register", {
     method: "POST",
     body: JSON.stringify({
       email: "viejo@example.com",
-      password: "secret123",
+      password,
       display_name: "Nuevo",
       business_name: "Negocio",
-      date_of_birth: "1990-01-01",
+      date_of_birth: dateOfBirth,
     }),
   });
 }
@@ -52,9 +54,28 @@ const writes = () =>
 describe("POST /api/auth/register con correo ya existente en users", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSql.mockReset();
     mockGetUser.mockRejectedValue({ code: "auth/user-not-found" });
     mockCreateUser.mockResolvedValue({ uid: "new-uid" });
     mockEnsureOrg.mockResolvedValue({ orgId: 1 });
+  });
+
+  it.each([
+    ["menos de ocho caracteres", "Aa!248"],
+    ["sin mayúscula", "prueba!248"],
+    ["sin minúscula", "PRUEBA!248"],
+    ["con menos de tres números", "Prueba!24"],
+    ["con una secuencia numérica", "Prueba!123"],
+    ["sin carácter especial", "Prueba248"],
+    ["con un valor que no es texto", 24812345],
+  ])("rechaza una contraseña %s antes de crear un usuario", async (_case, password) => {
+    const res = await POST(registerRequest(password));
+
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({
+      error: "La contraseña no cumple los requisitos",
+    });
+    expect(mockCreateUser).not.toHaveBeenCalled();
   });
 
   it("rechaza (409) un huérfano de Firebase que ya tuvo organización y no reasigna la fila", async () => {
@@ -81,6 +102,27 @@ describe("POST /api/auth/register con correo ya existente en users", () => {
     expect(mockCreateUser).not.toHaveBeenCalled();
   });
 
+  it("guarda la fecha de nacimiento de un nuevo usuario sin devolverla", async () => {
+    mockSql.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 42 }]).mockResolvedValueOnce([]);
+
+    const res = await POST(registerRequest());
+
+    expect(res.status).toBe(201);
+    expect(writes()).toEqual(expect.arrayContaining([expect.stringMatching(/INSERT INTO users .*date_of_birth/i)]));
+    expect(mockSql.mock.calls[1].slice(1)).toEqual(["new-uid", "viejo@example.com", "Nuevo", birthDate]);
+    expect((await res.json()).data.user).not.toHaveProperty("date_of_birth");
+  });
+
+  it("rechaza un registro de menor de edad antes de guardar datos", async () => {
+    const recentBirthDate = `${new Date().getUTCFullYear() - 1}-01-01`;
+
+    const res = await POST(registerRequest("Prueba!248", recentBirthDate));
+
+    expect(res.status).toBe(403);
+    expect(mockCreateUser).not.toHaveBeenCalled();
+    expect(mockSql).not.toHaveBeenCalled();
+  });
+
   it("sigue re-vinculando un huérfano de registro fallido que nunca tuvo organización", async () => {
     mockSql
       .mockResolvedValueOnce([
@@ -92,7 +134,8 @@ describe("POST /api/auth/register con correo ya existente en users", () => {
 
     expect(res.status).toBe(201);
     expect(mockCreateUser).toHaveBeenCalled();
-    expect(writes().some((q) => /UPDATE users/i.test(q))).toBe(true);
+    expect(writes()).toEqual(expect.arrayContaining([expect.stringMatching(/UPDATE users[\s\S]*date_of_birth/i)]));
+    expect(mockSql.mock.calls[1].slice(1)).toEqual(["new-uid", "Nuevo", birthDate, 5]);
   });
 });
 
@@ -113,7 +156,7 @@ describe("POST /api/auth/register con Google", () => {
         email: "ignorado@example.com",
         display_name: "Nuevo",
         business_name: "Negocio",
-        date_of_birth: "1990-01-01",
+        date_of_birth: birthDate,
       }),
     });
   }
@@ -130,7 +173,9 @@ describe("POST /api/auth/register con Google", () => {
     const response = await POST(googleRequest());
 
     expect(response.status).toBe(201);
-    expect(mockSql.mock.calls[1].slice(1)).toEqual(["google-uid", "google@example.com", "Nuevo"]);
+    expect(writes()).toEqual(expect.arrayContaining([expect.stringMatching(/INSERT INTO users .*date_of_birth/i)]));
+    expect(mockSql.mock.calls[1].slice(1)).toEqual(["google-uid", "google@example.com", "Nuevo", birthDate]);
+    expect((await response.json()).data.user).not.toHaveProperty("date_of_birth");
     expect(mockCreateUser).not.toHaveBeenCalled();
     expect(mockEnsureOrg).toHaveBeenCalledWith(42, "Negocio", expect.any(String), "HNL", expect.any(String), mockSql);
   });

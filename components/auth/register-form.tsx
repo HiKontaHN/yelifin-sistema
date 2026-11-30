@@ -17,6 +17,8 @@ import { Loader2, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { ageOnCalendarDate, isCalendarDate, todayInTimeZone } from "@/lib/date-utils";
 import { GoogleIcon } from "@/components/auth/google-icon";
+import { PasswordRequirements } from "@/components/auth/password-requirements";
+import { meetsPasswordPolicy } from "@/lib/password-policy";
 
 const BIRTH_MONTHS = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -66,8 +68,8 @@ const registerSchema = (withGoogle: boolean) => z
     password: z.string().optional(),
     confirmPassword: z.string().optional(),
   })
-  .refine((data) => withGoogle || (data.password?.length ?? 0) >= 6, {
-    message: "La contraseña debe tener al menos 6 caracteres",
+  .refine((data) => withGoogle || meetsPasswordPolicy(data.password ?? ""), {
+    message: "La contraseña no cumple los requisitos",
     path: ["password"],
   })
   .refine((data) => withGoogle || data.password === data.confirmPassword, {
@@ -117,6 +119,7 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
     control,
     handleSubmit,
     setValue,
+    watch,
     formState: { errors },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema(withGoogle)),
@@ -229,10 +232,6 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
 
       if (error.message === "Este correo ya está registrado") {
         errorMessage = "Este email ya está registrado";
-      } else if (
-        error.message === "La contraseña debe tener al menos 6 caracteres"
-      ) {
-        errorMessage = "La contraseña debe tener al menos 6 caracteres";
       } else if (error.message === "Error de configuración del sistema") {
         errorMessage = "Error del sistema. Por favor contacta a soporte.";
       } else if (error.code === "auth/invalid-credential") {
@@ -250,12 +249,12 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
       <Button type="button" variant="outline" className="h-11 w-full rounded-xl" disabled={isBusy} onClick={() => void selectGoogle()}>
         {selectingGoogle ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <GoogleIcon />}
         {googleUser ? "Cambiar cuenta de Google" : "Continuar con Google"}
       </Button>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-3 gap-y-2 min-[480px]:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="name">Nombre completo</Label>
           <Input
@@ -380,12 +379,9 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
             )}
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Se usa únicamente para comprobar elegibilidad y no se conserva.
-        </p>
       </fieldset>
 
-      {!withGoogle && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {!withGoogle && <div className="grid grid-cols-1 gap-x-3 gap-y-2 min-[480px]:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="password">Contraseña</Label>
           <div className="relative">
@@ -395,6 +391,8 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
               placeholder="••••••••"
               autoComplete="new-password"
               {...register("password")}
+              aria-describedby="register-password-requirements"
+              aria-invalid={Boolean(errors.password)}
               disabled={isLoading}
               className="h-11 rounded-xl border-slate-200 bg-white pr-10 text-base"
             />
@@ -449,6 +447,9 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
             </p>
           )}
         </div>
+        <div id="register-password-requirements" className="min-[480px]:col-span-2">
+          <PasswordRequirements password={watch("password") ?? ""} className="gap-y-1 min-[480px]:grid-cols-3" />
+        </div>
       </div>}
 
       <Button type="submit" className="h-11 w-full rounded-xl bg-[#8cff00] text-base font-bold text-black hover:bg-[#7ce600]" disabled={isBusy || (withGoogle && !googleUser)}>
@@ -463,11 +464,8 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
       </Button>
 
       <div className="text-center space-y-1">
-        <p className="text-sm text-muted-foreground">
-          30 días de prueba gratuita • Sin tarjeta de crédito
-        </p>
         <p className="text-xs text-muted-foreground">
-          No se realizará ningún cobro al terminar la prueba. Solo habrá renovación mensual si después eliges un plan pago, agregas un método de pago y confirmas la suscripción.
+          La prueba no requiere tarjeta y termina sin cobro. Solo pagas si eliges un plan, agregas un método de pago y confirmas la suscripción mensual.
         </p>
         <p className="text-xs text-muted-foreground">
           Al crear una cuenta, aceptas nuestros{" "}

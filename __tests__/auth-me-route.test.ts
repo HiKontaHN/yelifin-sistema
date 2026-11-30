@@ -15,14 +15,14 @@ jest.mock("@/lib/firebase-admin", () => ({
 
 jest.mock("@/lib/auth", () => ({
   verifyAuth: jest.fn(),
-  isAuthSuccess: jest.fn(),
+  isAuthSuccess: (result: { error: string | null }) => result.error === null,
   createErrorResponse: jest.fn((message: string, status: number) =>
     Response.json({ error: message }, { status }),
   ),
 }));
 
 import { NextRequest } from "next/server";
-import { GET } from "@/app/api/auth/me/route";
+import { GET, PATCH } from "@/app/api/auth/me/route";
 import { verifyAuth } from "@/lib/auth";
 import type { AuthUser } from "@/lib/auth";
 
@@ -31,6 +31,7 @@ const profileRow = {
   firebase_uid: "firebase-1",
   email: "user@example.com",
   display_name: "Usuario",
+  date_of_birth: "1992-02-29",
   photo_url: null,
   is_active: true,
   created_at: "2026-01-01T00:00:00.000Z",
@@ -148,7 +149,7 @@ describe("GET /api/auth/me", () => {
       emailVerified: true,
       sessionEmailVerified: true,
     });
-    expect(body.user.id).toBe(1);
+    expect(body.user).toMatchObject({ id: 1, date_of_birth: "1992-02-29" });
     expect(body.org.id).toBe(7);
   });
 
@@ -174,13 +175,14 @@ describe("GET /api/auth/me", () => {
       emailVerified: true,
       disabled: false,
     });
-    mockSql.mockResolvedValue([{ ...profileRow, subscription_status: "EXPIRED" }]);
+    mockSql.mockResolvedValue([{ ...profileRow, subscription_status: "EXPIRED", date_of_birth: null }]);
 
     const response = await GET(authenticatedRequest());
     const body = await response.json();
 
     expect(response.status).toBe(200);
     expect(body.subscription.status).toBe("EXPIRED");
+    expect(body.user.date_of_birth).toBeNull();
     expect(mockSql).toHaveBeenCalledTimes(1);
   });
 
@@ -305,5 +307,57 @@ describe("GET /api/auth/me", () => {
     const response = await GET(authenticatedRequest());
 
     expect(response.status).toBe(401);
+  });
+});
+
+describe("PATCH /api/auth/me: fecha de nacimiento", () => {
+  function patchRequest(body: object) {
+    return new NextRequest("http://localhost/api/auth/me", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+  }
+
+  beforeEach(() => {
+    mockSql.mockReset();
+    jest.mocked(verifyAuth).mockResolvedValue({
+      error: null,
+      status: 200,
+      data: { userId: 1, orgId: 7, timezone: "America/Tegucigalpa", isOwner: false } as AuthUser,
+    });
+  });
+
+  it("actualiza únicamente la cuenta autenticada y conserva el nombre si se omite", async () => {
+    const response = await PATCH(patchRequest({ date_of_birth: "1992-02-29", user_id: 99 }));
+
+    expect(response.status).toBe(200);
+    expect(mockSql).toHaveBeenCalledTimes(1);
+    const [query, ...values] = mockSql.mock.calls[0];
+    expect(query.join("?")).toContain("WHERE id = ?");
+    expect(values).toEqual([false, null, "1992-02-29", 1]);
+  });
+
+  it.each(["1991-02-29", "2999-01-01", "", null])("rechaza la fecha inválida %s sin guardar otros cambios", async (dateOfBirth) => {
+    const response = await PATCH(patchRequest({ date_of_birth: dateOfBirth, display_name: "Nuevo nombre" }));
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "Fecha de nacimiento inválida" });
+    expect(mockSql).not.toHaveBeenCalled();
+  });
+
+  it("rechaza una fecha que indica que la persona es menor de edad", async () => {
+    const recentYear = new Date().getUTCFullYear() - 1;
+    const response = await PATCH(patchRequest({ date_of_birth: `${recentYear}-01-01` }));
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "Debes tener al menos 18 años para usar HiKonta" });
+    expect(mockSql).not.toHaveBeenCalled();
+  });
+
+  it("mantiene el guardado del nombre para cuentas sin fecha", async () => {
+    const response = await PATCH(patchRequest({ display_name: " Nuevo nombre " }));
+
+    expect(response.status).toBe(200);
+    expect(mockSql.mock.calls[0].slice(1)).toEqual([true, "Nuevo nombre", null, 1]);
   });
 });

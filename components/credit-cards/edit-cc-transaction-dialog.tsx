@@ -63,7 +63,7 @@ export function EditCCTransactionDialog({
     setValue,
     control,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({ resolver: zodResolver(schema) });
+  } = useForm<z.input<typeof schema>, unknown, FormData>({ resolver: zodResolver(schema) });
 
   const selectedCurrency = watch("currency");
   const watchAmount      = watch("amount");

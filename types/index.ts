@@ -9,6 +9,7 @@ export interface User {
   firebase_uid: string;
   email: string;
   display_name: string | null;
+  date_of_birth: string | null;
   photo_url: string | null;
   is_active: boolean;
   created_at: string;

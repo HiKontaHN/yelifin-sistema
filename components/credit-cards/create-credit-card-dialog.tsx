@@ -35,7 +35,7 @@ export function CreateCreditCardDialog({ open, onOpenChange, onSuccess }: Props)
   const { createCreditCard, isCreating } = useCreateCreditCard();
   const { symbol } = useCurrency();
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<z.input<typeof schema>, unknown, FormData>({
     resolver: zodResolver(schema),
   });
 

@@ -46,7 +46,7 @@ export function EditEventDialog({ event, open, onOpenChange, onSuccess }: Props)
   const {
     register, handleSubmit, reset,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({ resolver: zodResolver(schema) });
+  } = useForm<z.input<typeof schema>, unknown, FormData>({ resolver: zodResolver(schema) });
 
   useEffect(() => {
     if (event && open) {

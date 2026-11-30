@@ -44,7 +44,7 @@ export default function PrivacyPage() {
           </p>
 
           <h2 className="text-lg font-semibold mt-6">2. Información que Recopilamos</h2>
-          <p><strong>Información que nos proporcionas:</strong> nombre, correo electrónico, nombre de tu negocio y cualquier dato que ingreses voluntariamente al sistema (productos, ventas, clientes, transacciones, etc.).</p>
+          <p><strong>Información que nos proporcionas:</strong> nombre, correo electrónico, fecha de nacimiento, nombre de tu negocio y cualquier dato que ingreses voluntariamente al sistema (productos, ventas, clientes, transacciones, etc.).</p>
           <p className="mt-2"><strong>Información de uso:</strong> fecha y hora de acceso, dirección IP, tipo de dispositivo y navegador, y acciones realizadas dentro del Servicio, con fines de seguridad y mejora del sistema.</p>
           <p className="mt-2"><strong>Autenticación:</strong> gestionada mediante Firebase Authentication de Google. No almacenamos contraseñas directamente.</p>
 
@@ -93,7 +93,7 @@ export default function PrivacyPage() {
 
           <h2 className="text-lg font-semibold mt-6">9. Menores de Edad</h2>
           <p>
-            El Servicio es una herramienta empresarial de audiencia general y no está dirigido a menores de 18 años. El registro solicita la fecha de nacimiento de forma neutral, la usa únicamente para comprobar la edad y no la conserva. No permitimos el registro de menores. Si descubrimos que recopilamos información de un menor, desactivaremos la cuenta y eliminaremos los datos, salvo lo que debamos conservar por ley.
+            El Servicio es una herramienta empresarial de audiencia general y no está dirigido a menores de 18 años. Solicitamos la fecha de nacimiento para comprobar la mayoría de edad y guardamos la fecha con los datos de la cuenta al registrarte. No permitimos el registro de menores. Si descubrimos que recopilamos información de un menor, desactivaremos la cuenta y eliminaremos los datos, salvo lo que debamos conservar por ley.
           </p>
 
           <h2 className="text-lg font-semibold mt-6">10. Cambios a Esta Política</h2>

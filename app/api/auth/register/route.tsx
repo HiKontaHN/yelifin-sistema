@@ -8,6 +8,7 @@ import { ensureOrgExists } from "@/lib/auth";
 import { redeemPartnerInviteCode } from "@/lib/partner-invites";
 import { withTransaction } from "@/lib/db-transaction";
 import { hasValidRequestOrigin } from "@/lib/request-origin";
+import { meetsPasswordPolicy } from "@/lib/password-policy";
 import {
   DEFAULT_LOCALE,
   DEFAULT_TIMEZONE,
@@ -66,9 +67,7 @@ export async function POST(req: NextRequest) {
 
     const organizationTimezone = isValidTimeZone(timezone) ? timezone : DEFAULT_TIMEZONE;
 
-    // Age is checked again on the server and deliberately not persisted.
-    // HiKonta is a general-audience business service restricted to adults;
-    // this also prevents knowingly collecting data from children under COPPA.
+    // Comprueba la mayoría de edad antes de guardar la fecha de nacimiento.
     const today = todayInTimeZone(organizationTimezone);
     if (!isCalendarDate(date_of_birth) || date_of_birth > today) {
       return NextResponse.json(
@@ -100,9 +99,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!withGoogle && password.length < 6) {
+    if (!withGoogle && (typeof password !== "string" || !meetsPasswordPolicy(password))) {
       return NextResponse.json(
-        { error: "La contraseña debe tener al menos 6 caracteres" },
+        { error: "La contraseña no cumple los requisitos" },
         { status: 400 }
       );
     }
@@ -144,8 +143,8 @@ export async function POST(req: NextRequest) {
         if (existing) return null;
 
         const [user] = await tx`
-          INSERT INTO users (firebase_uid, email, display_name)
-          VALUES (${identity.uid}, ${email}, ${display_name})
+          INSERT INTO users (firebase_uid, email, display_name, date_of_birth)
+          VALUES (${identity.uid}, ${email}, ${display_name}, ${date_of_birth}::date)
           ON CONFLICT DO NOTHING
           RETURNING id
         `;
@@ -230,6 +229,7 @@ export async function POST(req: NextRequest) {
         UPDATE users
         SET firebase_uid = ${createdFirebaseUid},
             display_name = ${display_name},
+            date_of_birth = ${date_of_birth}::date,
             is_active    = TRUE,
             updated_at   = NOW()
         WHERE id = ${existingUser.id}
@@ -243,8 +243,8 @@ export async function POST(req: NextRequest) {
       `;
     } else {
       const [newUser] = await sql`
-        INSERT INTO users (firebase_uid, email, display_name)
-        VALUES (${createdFirebaseUid}, ${email}, ${display_name})
+        INSERT INTO users (firebase_uid, email, display_name, date_of_birth)
+        VALUES (${createdFirebaseUid}, ${email}, ${display_name}, ${date_of_birth}::date)
         RETURNING id
       `;
       userId = newUser.id;
@@ -273,7 +273,7 @@ export async function POST(req: NextRequest) {
     await redeemRegistrationInvite(partner_code, orgId);
     return registrationResponse(userId, orgId, email, display_name);
   } catch (error: any) {
-    console.error("Error en registro:", error);
+    console.error("Error en registro:", error?.code ?? "sin código");
 
     // Rollback Firebase si se creó. La creación de la organización usa una
     // transacción y no deja datos parciales en PostgreSQL.

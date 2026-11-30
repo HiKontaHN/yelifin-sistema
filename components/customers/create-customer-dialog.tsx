@@ -38,7 +38,7 @@ export function CreateCustomerDialog({ open, onOpenChange, onSuccess }: Props) {
   const {
     register, handleSubmit, reset,
     formState: { errors },
-  } = useForm<FormData>({ resolver: zodResolver(schema) });
+  } = useForm<z.input<typeof schema>, unknown, FormData>({ resolver: zodResolver(schema) });
 
   const handleClose = () => {
     reset();
