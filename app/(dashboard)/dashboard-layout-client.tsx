@@ -79,7 +79,7 @@ export function DashboardLayoutClient({
   initialSidebarOpen: boolean;
 }) {
   const pathname = usePathname();
-  const hasSalesPanels = /^\/sales\/[^/]+(?:\/edit)?\/?$/.test(pathname);
+  const usesSalesPanelLayout = /^\/sales\/(?:new|[^/]+\/edit)\/?$/.test(pathname);
   const { firebaseUser, user, loading, accessBlocked, accessBlockedMessage } = useRequireAuth();
   const { checking } = useOnboardingGuard();
   const planSlug = user?.subscription?.plan?.slug;
@@ -118,7 +118,7 @@ export function DashboardLayoutClient({
               </div>
             </header>
 
-            <main className={`min-h-0 min-w-0 flex-1 overflow-auto p-4 lg:p-6 md:[&_h1]:hidden ${hasSalesPanels ? "lg:flex lg:flex-col lg:overflow-hidden" : ""}`}>
+            <main className={`min-h-0 min-w-0 flex-1 overflow-auto p-4 lg:p-6 md:[&_h1]:hidden ${usesSalesPanelLayout ? "lg:flex lg:flex-col lg:overflow-hidden" : ""}`}>
               <SubscriptionStatusBanner subscription={user?.subscription} org={user?.org} />
               {children}
             </main>

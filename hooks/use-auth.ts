@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import posthog from 'posthog-js';
 import type { AuthContextResponse, SessionUser } from '@/types';
 import { authReady } from '@/lib/firebase';
@@ -48,6 +48,7 @@ async function fetchAuthContext(url: string): Promise<AuthFetchResult> {
 export function useAuth() {
   // Borra persistencia SDK heredada, pero nunca deriva el estado de sesión de ella.
   void authReady.catch(() => undefined);
+  const { mutate: mutateCache } = useSWRConfig();
 
   const {
     data: authContext,
@@ -79,8 +80,8 @@ export function useAuth() {
     const response = await fetch(SESSION_KEY, { method: 'DELETE' });
     if (!response.ok) throw new Error('No se pudo cerrar la sesión');
     posthog.reset();
-    await mutateAuthContext(null, { revalidate: false });
-  }, [mutateAuthContext]);
+    await mutateCache(() => true, undefined, { revalidate: false });
+  }, [mutateCache]);
 
   const refreshSession = useCallback(async (): Promise<SessionUser | null> => {
     const refreshed = await mutateAuthContext();
