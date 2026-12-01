@@ -140,6 +140,14 @@ describe("POST /api/auth/register con correo ya existente en users", () => {
 });
 
 describe("POST /api/auth/register con Google", () => {
+  function googleCheckRequest(origin = "http://localhost") {
+    return new NextRequest("http://localhost/api/auth/register?check=google", {
+      method: "POST",
+      headers: { Origin: origin },
+      body: JSON.stringify({ google_id_token: "google-token", email: "ignorado@example.com" }),
+    });
+  }
+
   function googleRequest(emailVerified = true, native = false) {
     mockVerifyIdToken.mockResolvedValueOnce({
       uid: "google-uid",
@@ -197,6 +205,37 @@ describe("POST /api/auth/register con Google", () => {
 
   it("rechaza el registro con un correo sin verificar", async () => {
     expect((await POST(googleRequest(false))).status).toBe(401);
+    expect(mockSql).not.toHaveBeenCalled();
+  });
+
+  it("detecta la cuenta de Google existente antes de enviar el formulario", async () => {
+    googleRequest();
+    mockSql.mockResolvedValueOnce([{ id: 5 }]);
+
+    const response = await POST(googleCheckRequest());
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "google_account_exists" });
+    expect(mockSql.mock.calls[0].slice(1)).toEqual(["google@example.com", "google-uid"]);
+    expect(writes()).toHaveLength(0);
+    expect(mockEnsureOrg).not.toHaveBeenCalled();
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("permite continuar con una cuenta nueva sin crearla aún", async () => {
+    googleRequest();
+    mockSql.mockResolvedValueOnce([]);
+
+    expect((await POST(googleCheckRequest())).status).toBe(204);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("solo consulta cuentas con una identidad verificada y un origen permitido", async () => {
+    googleRequest(false);
+
+    expect((await POST(googleCheckRequest("https://example.com"))).status).toBe(403);
+    expect(mockVerifyIdToken).not.toHaveBeenCalled();
+    expect((await POST(googleCheckRequest())).status).toBe(401);
     expect(mockSql).not.toHaveBeenCalled();
   });
 });

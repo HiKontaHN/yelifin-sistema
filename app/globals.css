@@ -126,6 +126,10 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-landing-blue: #0068ff;
+  --color-landing-lime: #8cff00;
+  --color-landing-lime-hover: #7ce600;
+  --color-landing-violet: #a85df5;
 }
 
 @layer base {
@@ -163,6 +167,17 @@
     font-family: var(--font-google-sans-flex);
   }
 
+  .landing-marquee-viewport {
+    --marquee-fade: clamp(1.5rem, 6vw, 6rem);
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--marquee-fade),
+      #000 calc(100% - var(--marquee-fade)),
+      transparent
+    );
+  }
+
   .landing-marquee {
     animation: landing-marquee 26s linear infinite;
   }
@@ -192,11 +207,7 @@
     transform: translateX(0);
   }
   to {
-    /* Moves by exactly one repeated set's width: 1 / --marquee-repeat
-       of the track. --marquee-repeat is set inline on the track by
-       LandingModuleStrip, so its REPEAT_COUNT constant is the only
-       place that number needs to change — a mismatch here would
-       misalign the loop and read as the strip jumping/restarting. */
+    /* The track's end padding matches its gap so each repeat has the same width. */
     transform: translateX(calc(-100% / var(--marquee-repeat, 2)));
   }
 }

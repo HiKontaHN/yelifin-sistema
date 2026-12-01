@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
 import { cn } from "@/lib/utils";
 
 type Cell = "check" | "dash" | string;
@@ -136,6 +137,60 @@ function FeatureCell({ value }: { value: Cell }) {
   return <span className="text-sm font-medium text-slate-700">{value}</span>;
 }
 
+function PricingPlanCard({ plan }: { plan: PlanCard }) {
+  return (
+    <div
+      className={cn(
+        "flex w-full min-w-0 flex-col rounded-xl border bg-white p-6 shadow-sm sm:p-7",
+        plan.featured
+          ? "border-blue-200 shadow-[0_20px_60px_rgba(37,99,235,0.14)] sm:scale-105"
+          : "border-slate-200"
+      )}
+    >
+      {plan.featured && (
+        <span className="mb-4 w-fit rounded-full bg-[#8cff00] px-3 py-1 text-xs font-bold text-black">
+          Más popular
+        </span>
+      )}
+      <div className="text-sm font-bold uppercase tracking-wide text-[#0068ff]">{plan.name}</div>
+      <div className="mt-3 flex items-end gap-2">
+        <span className="text-4xl font-bold text-black">{plan.price}</span>
+        <span className="pb-1 text-slate-500">USD / mes</span>
+      </div>
+      <p className="mt-3 text-sm text-slate-600">{plan.tagline}</p>
+
+      <div className="mt-6 grid flex-1 gap-2.5">
+        {plan.highlights.map((item) => (
+          <div key={item} className="flex items-start gap-2.5 text-sm text-slate-700">
+            <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[#0068ff]" />
+            {item}
+          </div>
+        ))}
+      </div>
+
+      <Button
+        asChild
+        className={cn(
+          "mt-7 h-11 w-full rounded-xl text-base font-bold",
+          plan.featured
+            ? "bg-[#8cff00] text-black hover:bg-[#7ce600]"
+            : "bg-slate-900 text-white hover:bg-slate-800"
+        )}
+      >
+        <Link href="/register">
+          {plan.price === "$0" ? "Empieza gratis" : "Elegir plan"}
+          <ArrowRight aria-hidden="true" className="size-4" />
+        </Link>
+      </Button>
+      {plan.price !== "$0" && (
+        <p className="mt-3 text-xs leading-5 text-slate-500">
+          30 días gratis, sin tarjeta. Si luego te suscribes, se renueva cada mes al precio mostrado hasta que canceles. Puedes cancelar en Configuración → Suscripción antes de la próxima renovación; conservarás acceso hasta terminar el período pagado.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function LandingPricing() {
   return (
     <section id="precios" className="bg-slate-50 px-5 py-16 sm:px-8">
@@ -149,64 +204,43 @@ export function LandingPricing() {
           </p>
         </div>
 
-        <div className="mt-12 grid gap-6 sm:grid-cols-3">
-          {plans.map((plan) => (
-            <div
-              key={plan.name}
-              className={cn(
-                "flex flex-col rounded-xl border bg-white p-6 shadow-sm sm:p-7",
-                plan.featured
-                  ? "border-blue-200 shadow-[0_20px_60px_rgba(37,99,235,0.14)] sm:scale-105"
-                  : "border-slate-200"
-              )}
-            >
-              {plan.featured && (
-                <span className="mb-4 w-fit rounded-full bg-[#8cff00] px-3 py-1 text-xs font-bold text-black">
-                  Más popular
-                </span>
-              )}
-              <div className="text-sm font-bold uppercase tracking-wide text-[#0068ff]">{plan.name}</div>
-              <div className="mt-3 flex items-end gap-2">
-                <span className="text-4xl font-bold text-black">{plan.price}</span>
-                <span className="pb-1 text-slate-500">USD / mes</span>
-              </div>
-              <p className="mt-3 text-sm text-slate-600">{plan.tagline}</p>
-
-              <div className="mt-6 grid flex-1 gap-2.5">
-                {plan.highlights.map((item) => (
-                  <div key={item} className="flex items-start gap-2.5 text-sm text-slate-700">
-                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#0068ff]" />
-                    {item}
-                  </div>
-                ))}
-              </div>
-
-              <Link href="/register" className="mt-7 block">
-                <Button
-                  className={cn(
-                    "h-11 w-full rounded-xl text-base font-bold",
-                    plan.featured
-                      ? "bg-[#8cff00] text-black hover:bg-[#7ce600]"
-                      : "bg-slate-900 text-white hover:bg-slate-800"
-                  )}
-                >
-                  {plan.price === "$0" ? "Empieza gratis" : "Elegir plan"}
-                  <ArrowRight className="size-4" />
-                </Button>
-              </Link>
-              {plan.price !== "$0" && (
-                <p className="mt-3 text-xs leading-5 text-slate-500">
-                  30 días gratis, sin tarjeta. Si luego te suscribes, se renueva cada mes al precio mostrado hasta que canceles. Puedes cancelar en Configuración → Suscripción antes de la próxima renovación; conservarás acceso hasta terminar el período pagado.
-                </p>
-              )}
-            </div>
-          ))}
+        <div className="mt-12 hidden gap-6 sm:grid sm:grid-cols-3">
+          {plans.map((plan) => <PricingPlanCard key={plan.name} plan={plan} />)}
         </div>
+
+        <Carousel
+          aria-label="Planes de HiKonta"
+          aria-roledescription="carrusel"
+          className="-mx-5 mt-8 sm:hidden"
+          opts={{
+            startIndex: Math.max(0, plans.findIndex((plan) => plan.featured)),
+            align: "center",
+            containScroll: false,
+            breakpoints: { "(prefers-reduced-motion: reduce)": { duration: 0 } },
+          }}
+        >
+          <CarouselContent className="-ml-3 touch-pan-y touch-pinch-zoom pt-3 pb-7">
+            {plans.map((plan) => (
+              <CarouselItem
+                key={plan.name}
+                aria-label={plan.name}
+                aria-roledescription="tarjeta"
+                className="flex basis-[calc(100%-2.75rem)] pl-3"
+              >
+                <PricingPlanCard plan={plan} />
+              </CarouselItem>
+            ))}
+          </CarouselContent>
+          <div className="flex items-center justify-center gap-3">
+            <CarouselPrevious type="button" aria-label="Plan anterior" className="static size-11 translate-y-0 bg-white" />
+            <CarouselNext type="button" aria-label="Plan siguiente" className="static size-11 translate-y-0 bg-white" />
+          </div>
+        </Carousel>
         <p className="mt-4 text-center text-xs text-slate-500">
           Los precios se muestran en USD. Los planes pagos incluyen 30 días de prueba gratis y no generan cobros sin que agregues un método de pago y confirmes la suscripción.
         </p>
 
-        <div className="mt-14 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <div className="mt-14 hidden overflow-x-auto rounded-xl border border-slate-200 bg-white sm:block">
           <table className="w-full min-w-[640px] border-collapse text-left">
             <thead>
               <tr className="border-b border-slate-200">

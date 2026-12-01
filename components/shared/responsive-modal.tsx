@@ -8,6 +8,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
@@ -52,6 +53,7 @@ type SheetPreview = { offset: number; height?: number };
 type ResponsiveModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  trigger?: React.ReactElement;
   /** Título simple (junto con `icon`/`subtitle` opcionales). Ignorado si se pasa `header`. */
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -82,6 +84,7 @@ type ResponsiveModalProps = {
 export function ResponsiveModal({
   open,
   onOpenChange,
+  trigger,
   title,
   subtitle,
   icon: Icon,
@@ -221,6 +224,7 @@ export function ResponsiveModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent
         ref={contentRef}
         style={contentStyle}

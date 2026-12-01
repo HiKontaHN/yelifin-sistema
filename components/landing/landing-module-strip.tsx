@@ -25,12 +25,9 @@ export function LandingModuleStrip() {
 
   return (
     <section className="overflow-hidden bg-white py-9">
-      <div className="relative mx-auto max-w-7xl">
-        <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-linear-to-r from-white to-transparent" />
-        <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-linear-to-l from-white to-transparent" />
-
+      <div className="landing-marquee-viewport overflow-hidden">
         <div
-          className="landing-marquee flex w-max items-center gap-12 text-sm font-semibold text-black"
+          className="landing-marquee flex w-max items-center gap-12 pe-12 text-sm font-semibold text-black"
           style={{ "--marquee-repeat": REPEAT_COUNT } as React.CSSProperties}
         >
           {loopModules.map((module, index) => (

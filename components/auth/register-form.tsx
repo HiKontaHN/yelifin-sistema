@@ -1,7 +1,8 @@
 ﻿// components/auth/register-form.tsx
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GoogleAuthProvider, signInWithEmailAndPassword, signInWithPopup, signOut, type User } from "firebase/auth";
 import { auth, authReady } from "@/lib/firebase";
@@ -105,10 +106,9 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
   const { push } = useRouter();
   const { mutate } = useSWRConfig();
   const [isLoading, setIsLoading] = useState(false);
-  const [selectingGoogle, setSelectingGoogle] = useState(false);
-  const [googleUser, setGoogleUser] = useState<User | null>(() =>
-    googleRegistration && auth.currentUser?.emailVerified ? auth.currentUser : null
-  );
+  const [selectingGoogle, setSelectingGoogle] = useState(Boolean(googleRegistration));
+  const [googleUser, setGoogleUser] = useState<User | null>(null);
+  const [googleConflict, setGoogleConflict] = useState(false);
   const [withGoogle, setWithGoogle] = useState(Boolean(googleRegistration));
   const isBusy = isLoading || selectingGoogle;
   const [showPassword, setShowPassword] = useState(false);
@@ -123,11 +123,56 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
     formState: { errors },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema(withGoogle)),
-    defaultValues: {
-      name: googleUser?.displayName ?? "",
-      email: googleUser?.email ?? "",
-    },
+    defaultValues: { name: "", email: "" },
   });
+
+  const checkGoogleAccount = useCallback(async (user: User, signal?: AbortSignal) => {
+    if (!user.email || !user.emailVerified) {
+      throw new Error("Selecciona una cuenta de Google con correo verificado.");
+    }
+    const response = await fetch("/api/auth/register?check=google", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ google_id_token: await user.getIdToken() }),
+      signal,
+    });
+    if (signal?.aborted) return;
+    if (response.status === 409) {
+      setGoogleUser(null);
+      setGoogleConflict(true);
+      await signOut(auth).catch(() => undefined);
+      return;
+    }
+    if (response.status !== 204) {
+      const result = await response.json().catch(() => null);
+      throw new Error(result?.error || "No se pudo verificar tu cuenta de Google.");
+    }
+    setGoogleConflict(false);
+    setGoogleUser(user);
+    setWithGoogle(true);
+    setValue("email", user.email, { shouldValidate: true });
+    if (user.displayName) setValue("name", user.displayName);
+  }, [setValue]);
+
+  useEffect(() => {
+    if (!googleRegistration) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        await authReady;
+        if (!controller.signal.aborted && auth.currentUser) {
+          await checkGoogleAccount(auth.currentUser, controller.signal);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          toast.error(error instanceof Error ? error.message : "No se pudo verificar tu cuenta de Google.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setSelectingGoogle(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [checkGoogleAccount, googleRegistration]);
 
   const selectGoogle = async () => {
     setSelectingGoogle(true);
@@ -136,22 +181,19 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
       const { user } = await signInWithPopup(auth, provider);
-      if (!user.email || !user.emailVerified) {
-        await signOut(auth);
-        setGoogleUser(null);
-        toast.error("Selecciona una cuenta de Google con correo verificado.");
-        return;
-      }
-      setGoogleUser(user);
+      setGoogleUser(null);
       setWithGoogle(true);
-      setValue("email", user.email, { shouldValidate: true });
-      if (user.displayName) setValue("name", user.displayName);
+      await checkGoogleAccount(user);
     } catch (error) {
       const code = typeof error === "object" && error && "code" in error ? error.code : null;
       if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
-        toast.error(code === "auth/account-exists-with-different-credential"
-          ? "Este correo ya está registrado. Inicia sesión con tu contraseña."
-          : "No se pudo conectar con Google. Intenta de nuevo.");
+        if (code === "auth/account-exists-with-different-credential") {
+          setGoogleUser(null);
+          setGoogleConflict(true);
+          await signOut(auth).catch(() => undefined);
+        } else {
+          toast.error(!code && error instanceof Error ? error.message : "No se pudo conectar con Google. Intenta de nuevo.");
+        }
       }
     } finally {
       setSelectingGoogle(false);
@@ -159,6 +201,7 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
   };
 
   const onSubmit = async (data: RegisterFormData) => {
+    if (isBusy || googleConflict) return;
     if (withGoogle && (!googleUser || auth.currentUser?.uid !== googleUser.uid)) {
       toast.error("Selecciona tu cuenta de Google para continuar.");
       return;
@@ -188,6 +231,12 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
       const result = await response.json();
 
       if (!response.ok) {
+        if (withGoogle && response.status === 409 && result.code === "google_account_exists") {
+          setGoogleConflict(true);
+          setGoogleUser(null);
+          await signOut(auth).catch(() => undefined);
+          return;
+        }
         throw new Error(result.error || "Error al crear la cuenta");
       }
 
@@ -254,6 +303,23 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
         {selectingGoogle ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <GoogleIcon />}
         {googleUser ? "Cambiar cuenta de Google" : "Continuar con Google"}
       </Button>
+      {googleConflict && (
+        <div role="alert" className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm">
+          <p>Este correo ya está registrado. <Link href="/login" className="font-semibold underline">Inicia sesión</Link> con tu cuenta de HiKonta.</p>
+          <button
+            type="button"
+            className="mt-2 font-medium underline"
+            onClick={() => {
+              setGoogleConflict(false);
+              setGoogleUser(null);
+              setWithGoogle(false);
+              setValue("email", "");
+            }}
+          >
+            Registrarme con otro correo
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-x-3 gap-y-2 min-[480px]:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="name">Nombre completo</Label>
@@ -452,7 +518,7 @@ export function RegisterForm({ partnerCode, googleRegistration }: {
         </div>
       </div>}
 
-      <Button type="submit" className="h-11 w-full rounded-xl bg-[#8cff00] text-base font-bold text-black hover:bg-[#7ce600]" disabled={isBusy || (withGoogle && !googleUser)}>
+      <Button type="submit" className="h-11 w-full rounded-xl bg-[#8cff00] text-base font-bold text-black hover:bg-[#7ce600]" disabled={isBusy || googleConflict || (withGoogle && !googleUser)}>
         {isLoading ? (
           <>
             <Loader2 className="mr-2 size-4 animate-spin" />

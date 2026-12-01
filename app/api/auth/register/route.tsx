@@ -19,8 +19,55 @@ import {
 } from "@/lib/date-utils";
 
 const sql = neon(process.env.DATABASE_URL!);
+const googleAccountConflict = {
+  code: "google_account_exists",
+  error: "Este correo ya está registrado. Inicia sesión con tu cuenta de HiKonta.",
+};
+
+async function verifyGoogleRegistrationToken(token: unknown) {
+  if (typeof token !== "string") return null;
+  const identity = await adminAuth.verifyIdToken(token, true).catch(() => null);
+  if (!identity || identity.firebase.sign_in_provider !== "google.com" ||
+      !identity.email || identity.email_verified !== true ||
+      Date.now() / 1000 - identity.auth_time > 5 * 60) {
+    return null;
+  }
+  return { uid: identity.uid, email: identity.email.toLowerCase() };
+}
+
+async function checkGoogleRegistration(req: NextRequest) {
+  if (!hasValidRequestOrigin(req)) {
+    return NextResponse.json({ error: "Origen no autorizado" }, { status: 403 });
+  }
+  const { allowed, retryAfterSec } = await sharedRateLimit(
+    `register-google-check:${getClientIP(req)}`, 10, 60 * 60 * 1000,
+  );
+  if (!allowed) {
+    return NextResponse.json({ error: "Demasiados intentos. Intenta más tarde." }, {
+      status: 429,
+      headers: { "Retry-After": String(retryAfterSec) },
+    });
+  }
+  const body = await req.json().catch(() => null);
+  const identity = await verifyGoogleRegistrationToken(body?.google_id_token);
+  if (!identity) {
+    return NextResponse.json({ error: "Vuelve a seleccionar una cuenta de Google con correo verificado." }, { status: 401 });
+  }
+  try {
+    const [existing] = await sql`
+      SELECT id FROM users WHERE LOWER(email) = ${identity.email} OR firebase_uid = ${identity.uid}
+    `;
+    if (existing) return NextResponse.json(googleAccountConflict, { status: 409 });
+    return new NextResponse(null, { status: 204 });
+  } catch {
+    return NextResponse.json({ error: "No se pudo verificar tu cuenta. Intenta de nuevo." }, { status: 500 });
+  }
+}
 
 export async function POST(req: NextRequest) {
+  if (req.nextUrl.searchParams.get("check") === "google") {
+    return checkGoogleRegistration(req);
+  }
   // 3 registros por IP cada hora
   const { allowed, retryAfterSec } = await sharedRateLimit(
     `register:${getClientIP(req)}`,
@@ -120,22 +167,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Origen no autorizado" }, { status: 403 });
       }
 
-      let identity;
-      try {
-        const token = nativeGoogleToken ?? google_id_token;
-        if (typeof token !== "string") throw new Error("Token inválido");
-        identity = await adminAuth.verifyIdToken(token, true);
-      } catch {
-        return NextResponse.json({ error: "Vuelve a seleccionar tu cuenta de Google." }, { status: 401 });
-      }
-
-      if (identity.firebase.sign_in_provider !== "google.com" ||
-          !identity.email || identity.email_verified !== true ||
-          Date.now() / 1000 - identity.auth_time > 5 * 60) {
+      const identity = await verifyGoogleRegistrationToken(nativeGoogleToken ?? google_id_token);
+      if (!identity) {
         return NextResponse.json({ error: "Vuelve a seleccionar una cuenta de Google con correo verificado." }, { status: 401 });
       }
 
-      const email = identity.email.toLowerCase();
+      const { email } = identity;
       const account = await withTransaction(async (tx) => {
         const [existing] = await tx`
           SELECT id FROM users WHERE LOWER(email) = ${email} OR firebase_uid = ${identity.uid}
@@ -162,7 +199,7 @@ export async function POST(req: NextRequest) {
       });
 
       if (!account) {
-        return NextResponse.json({ error: "Este correo ya está registrado. Inicia sesión con tu cuenta de HiKonta." }, { status: 409 });
+        return NextResponse.json(googleAccountConflict, { status: 409 });
       }
 
       await redeemRegistrationInvite(partner_code, account.orgId);
