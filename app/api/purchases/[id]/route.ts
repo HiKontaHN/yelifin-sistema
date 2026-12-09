@@ -5,7 +5,7 @@ import { verifyAuthAndSubscription, createErrorResponse, isAuthSuccess, requireF
 import { INVENTORY_PURCHASE_CATEGORY } from "@/lib/seed-default-categories";
 import { withTransaction } from "@/lib/db-transaction";
 import { recalculatePurchaseItems } from "@/lib/purchase-edit";
-import { resolveBusinessDateInput } from "@/lib/date-utils";
+import { resolveBusinessDateInput, todayInTimeZone } from "@/lib/date-utils";
 
 import { CARDS_NOT_IN_PLAN } from "@/lib/plan-messages";
 
@@ -328,6 +328,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
             FROM credit_card_transactions
             WHERE org_id = ${orgId} AND purchase_batch_id = ${purchaseId}
               AND type = 'CHARGE'
+              AND description IS DISTINCT FROM 'Pago de envío'
             FOR UPDATE
           `;
           if (cardTx) {
@@ -421,7 +422,13 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
     if (action !== "confirm")
       return createErrorResponse("Acción inválida. Usar: confirm | edit", 400);
-    const { shipping: newShipping, shipping_account_id: bodyShippingAccId } = body;
+    const {
+      shipping: newShipping,
+      shipping_account_id: bodyShippingAccId,
+      shipping_credit_card_id: bodyShippingCardId,
+    } = body;
+    if (bodyShippingAccId && bodyShippingCardId)
+      return createErrorResponse("Selecciona una sola fuente de pago para el envío", 400);
 
     // ── Validar que la compra existe y está PENDING ─────────────────
     const [purchase] = await sql`
@@ -450,6 +457,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     const shippingFinal = newShipping !== undefined && newShipping !== null
       ? Math.max(0, Number(newShipping))
       : oldShipping;
+    if (!Number.isFinite(shippingFinal))
+      return createErrorResponse("El costo de envío no es válido", 400);
     const shippingDelta = shippingFinal - oldShipping;
     const occurredAt    = purchase.purchased_at ?? new Date().toISOString();
 
@@ -475,6 +484,36 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       : purchase.shipping_account_id
         ? Number(purchase.shipping_account_id)
         : null;
+    const shippingCardId = bodyShippingCardId ? Number(bodyShippingCardId) : null;
+    let shippingCardCurrency = "HNL";
+
+    if (oldShipping === 0 && shippingFinal > 0 && !shippingAccId && !shippingCardId)
+      return createErrorResponse("Selecciona la cuenta o tarjeta que pagó el envío", 400);
+    if (shippingCardId && oldShipping > 0)
+      return createErrorResponse("La tarjeta solo puede seleccionarse al agregar un envío nuevo", 400);
+
+    if (bodyShippingAccId) {
+      const [account] = await sql`
+        SELECT id FROM accounts
+        WHERE id = ${shippingAccId} AND org_id = ${orgId} AND is_active = TRUE
+      `;
+      if (!account) return createErrorResponse("Cuenta no encontrada", 404);
+    }
+    if (shippingCardId) {
+      const creditCardsFeature = await requireFeature(orgId, "finances.credit_cards");
+      if (creditCardsFeature)
+        return creditCardsFeature.status === 403
+          ? createErrorResponse(CARDS_NOT_IN_PLAN, 403, true)
+          : creditCardsFeature;
+      const [card] = await sql`
+        SELECT cc.id, o.currency
+        FROM credit_cards cc
+        JOIN organizations o ON o.id = cc.org_id
+        WHERE cc.id = ${shippingCardId} AND cc.org_id = ${orgId} AND cc.is_active = TRUE
+      `;
+      if (!card) return createErrorResponse("Tarjeta de crédito no encontrada", 404);
+      shippingCardCurrency = String(card.currency ?? "HNL").toUpperCase();
+    }
 
     try {
       return await withTransaction(async (tx) => {
@@ -488,6 +527,10 @@ export async function PATCH(request: NextRequest, { params }: Params) {
           "Esta compra ya fue registrada en inventario",
         );
       }
+
+      const receivedNow = new Date();
+      const shippingDate = todayInTimeZone(auth.data.timezone, receivedNow);
+      const shippingOccurredAt = receivedNow.toISOString();
 
       // 1. Actualizar costos en items si el envío cambió
       if (shippingDelta !== 0) {
@@ -511,7 +554,32 @@ export async function PATCH(request: NextRequest, { params }: Params) {
           WHERE id = ${purchaseId} AND org_id = ${orgId}
         `;
 
-        if (shippingAccId) {
+        if (shippingCardId) {
+          await tx`
+            INSERT INTO credit_card_transactions (
+              org_id, created_by, credit_card_id, type, description,
+              amount, currency, exchange_rate, amount_local,
+              purchase_batch_id, category, effective_date, occurred_at
+            ) VALUES (
+              ${orgId}, ${userId}, ${shippingCardId}, 'CHARGE', 'Pago de envío',
+              ${shippingFinal}, ${shippingCardCurrency}, ${null}, ${shippingFinal},
+              ${purchaseId}, ${INVENTORY_PURCHASE_CATEGORY}, ${shippingDate}, ${shippingOccurredAt}
+            )
+          `;
+          if (shippingCardCurrency === "USD") {
+            await tx`
+              UPDATE credit_cards
+              SET balance_usd = balance_usd + ${shippingFinal}, updated_at = NOW(), updated_by = ${userId}
+              WHERE id = ${shippingCardId} AND org_id = ${orgId}
+            `;
+          } else {
+            await tx`
+              UPDATE credit_cards
+              SET balance = balance + ${shippingFinal}, updated_at = NOW(), updated_by = ${userId}
+              WHERE id = ${shippingCardId} AND org_id = ${orgId}
+            `;
+          }
+        } else if (shippingAccId) {
           // El envío tiene cuenta dedicada — buscar tx existente o crearla
           const [existingShippingTx] = await tx`
             SELECT id FROM transactions
@@ -538,7 +606,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
                 description, category, reference_type, reference_id, effective_date, occurred_at
               ) VALUES (
                 ${orgId}, ${userId}, ${shippingAccId}, 'EXPENSE', ${shippingFinal},
-                'Pago de envío', ${INVENTORY_PURCHASE_CATEGORY}, 'PURCHASE_SHIPPING', ${purchaseId}, ${purchase.purchase_date}, ${occurredAt}
+                'Pago de envío', ${INVENTORY_PURCHASE_CATEGORY}, 'PURCHASE_SHIPPING', ${purchaseId}, ${shippingDate}, ${shippingOccurredAt}
               )
             `;
             await tx`
@@ -578,7 +646,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
               description, category, reference_type, reference_id, effective_date, occurred_at
             ) VALUES (
               ${orgId}, ${userId}, ${shippingAccId}, 'EXPENSE', ${shippingFinal},
-              'Pago de envío', ${INVENTORY_PURCHASE_CATEGORY}, 'PURCHASE_SHIPPING', ${purchaseId}, ${purchase.purchase_date}, ${occurredAt}
+              'Pago de envío', ${INVENTORY_PURCHASE_CATEGORY}, 'PURCHASE_SHIPPING', ${purchaseId}, ${shippingDate}, ${shippingOccurredAt}
             )
           `;
           await tx`

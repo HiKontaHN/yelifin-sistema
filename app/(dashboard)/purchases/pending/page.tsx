@@ -14,6 +14,7 @@ import {
 
 import { usePendingPurchases, PurchaseWithItems, Purchase } from "@/hooks/swr/use-purchases";
 import { useAccounts }   from "@/hooks/swr/use-accounts";
+import { useCreditCards } from "@/hooks/swr/use-credit-cards";
 import { useInventory }  from "@/hooks/swr/use-inventory";
 import { useCurrency }   from "@/hooks/swr/use-currency";
 import { useModulePermissions } from "@/hooks/use-module-permissions";
@@ -31,6 +32,7 @@ export default function PendingPurchasesPage() {
   const { purchases, isLoading, mutate: mutatePurchases } = usePendingPurchases();
   const { mutate: mutateInventory }  = useInventory();
   const { accounts, mutate: mutateAccounts } = useAccounts();
+  const { creditCards, mutate: mutateCreditCards } = useCreditCards();
   const { format } = useCurrency();
   const { show_costs: showCosts, can_edit: canEdit, can_delete: canDelete } = useModulePermissions("INVENTORY");
 
@@ -44,6 +46,7 @@ export default function PendingPurchasesPage() {
     mutatePurchases();
     mutateInventory();
     mutateAccounts();
+    mutateCreditCards();
   };
 
   const filteredPurchases = useMemo(() => {
@@ -258,6 +261,7 @@ export default function PendingPurchasesPage() {
       <ConfirmPurchaseArrivalDialog
         purchase={selected}
         accounts={accounts}
+        creditCards={creditCards}
         open={!!selected}
         onOpenChange={(open) => !open && setSelected(null)}
         onSuccess={handleSuccess}

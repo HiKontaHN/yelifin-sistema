@@ -9,40 +9,44 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Truck, PackageCheck, AlertTriangle, Wallet } from "lucide-react";
+import { Loader2, Truck, PackageCheck, AlertTriangle, Wallet, CreditCard } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useConfirmPurchaseArrival, Purchase } from "@/hooks/swr/use-purchases";
 import { useCurrency } from "@/hooks/swr/use-currency";
 import { formatCalendarDate } from "@/lib/date-utils";
+import type { CreditCard as CreditCardData } from "@/hooks/swr/use-credit-cards";
 
 type Account = { id: number; name: string; balance: number | null };
 
 type Props = {
   purchase:     Purchase | null;
   accounts:     Account[];
+  creditCards:  CreditCardData[];
   open:         boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess:    () => void;
 };
 
 export function ConfirmPurchaseArrivalDialog({
-  purchase, accounts, open, onOpenChange, onSuccess,
+  purchase, accounts, creditCards, open, onOpenChange, onSuccess,
 }: Props) {
   const { confirmArrival, isConfirming } = useConfirmPurchaseArrival(purchase?.id ?? null);
   const { format, symbol }               = useCurrency();
 
   const [newShipping,       setNewShipping]       = useState("");
-  const [shippingAccountId, setShippingAccountId] = useState<string>("stored");
+  const [shippingPaymentSource, setShippingPaymentSource] = useState<string>("");
+  const [paymentSourceError, setPaymentSourceError] = useState<string | null>(null);
   const [wantsShipping,     setWantsShipping]     = useState(false);
 
   useEffect(() => {
     if (open && purchase) {
       const hadShipping = Number(purchase.shipping ?? 0) > 0;
       setNewShipping(hadShipping ? String(purchase.shipping ?? 0) : "");
-      setShippingAccountId("stored");
+      setShippingPaymentSource(hadShipping ? "stored" : "");
+      setPaymentSourceError(null);
       setWantsShipping(hadShipping);
     }
   }, [open, purchase]);
@@ -58,19 +62,34 @@ export function ConfirmPurchaseArrivalDialog({
   const hasAdjustment    = shippingDelta !== 0;
 
   // Qué cuenta se muestra en el resumen del ajuste
-  const effectiveAccId = shippingAccountId === "stored" ? null : Number(shippingAccountId);
-  const storedShippingName = purchase.shipping_account_name ?? purchase.account_name ?? null;
-  const selectedAcc = effectiveAccId
-    ? accounts.find((a) => a.id === effectiveAccId)
+  const selectedAccountId = shippingPaymentSource.startsWith("account:")
+    ? Number(shippingPaymentSource.slice("account:".length))
     : null;
-  const adjustmentAccountName = selectedAcc?.name ?? storedShippingName ?? "—";
+  const selectedCardId = shippingPaymentSource.startsWith("card:")
+    ? Number(shippingPaymentSource.slice("card:".length))
+    : null;
+  const storedShippingName = purchase.shipping_account_name ?? purchase.account_name ?? null;
+  const selectedAcc = selectedAccountId
+    ? accounts.find((a) => a.id === selectedAccountId)
+    : null;
+  const selectedCard = selectedCardId
+    ? creditCards.find((card) => card.id === selectedCardId)
+    : null;
+  const paymentSourceName = selectedCard
+    ? `${selectedCard.name}${selectedCard.last_four ? ` ···· ${selectedCard.last_four}` : ""}`
+    : selectedAcc?.name ?? (shippingPaymentSource === "stored" ? storedShippingName : null) ?? "Sin seleccionar";
 
   const handleConfirm = async () => {
+    if (parsedShipping > 0 && originalShipping === 0 && !shippingPaymentSource) {
+      setPaymentSourceError("Selecciona la cuenta o tarjeta que pagó el envío.");
+      return;
+    }
     try {
-      await confirmArrival(
-        newShipping === "" ? 0 : parsedShipping,
-        effectiveAccId ?? undefined,
-      );
+      await confirmArrival({
+        shipping: newShipping === "" ? 0 : parsedShipping,
+        ...(selectedAccountId ? { shipping_account_id: selectedAccountId } : {}),
+        ...(selectedCardId ? { shipping_credit_card_id: selectedCardId } : {}),
+      });
       toast.success("Inventario registrado exitosamente");
       onOpenChange(false);
       onSuccess();
@@ -152,7 +171,12 @@ export function ConfirmPurchaseArrivalDialog({
               <div className="flex items-center gap-4 border-b">
                 <button
                   type="button"
-                  onClick={() => { setWantsShipping(false); setNewShipping(""); }}
+                  onClick={() => {
+                    setWantsShipping(false);
+                    setNewShipping("");
+                    setShippingPaymentSource("");
+                    setPaymentSourceError(null);
+                  }}
                   disabled={isConfirming}
                   className={cn(
                     "border-b-2 border-transparent px-0.5 pb-2 text-sm font-medium transition-colors",
@@ -232,39 +256,75 @@ export function ConfirmPurchaseArrivalDialog({
             </div>
           )}
 
-          {/* Cuenta para el envío — solo si hay envío y hay cuentas */}
-          {parsedShipping > 0 && accounts.length > 0 && (
+          {/* Fuente de pago del envío */}
+          {parsedShipping > 0 && (
             <div className="space-y-1.5">
-              <Label className="text-sm font-medium flex items-center gap-1.5">
-                <Wallet className="size-3.5 text-muted-foreground" />
-                Cuenta para el envío
+              <Label htmlFor="shipping-payment-source" className="text-sm font-medium flex items-center gap-1.5">
+                <Wallet aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                Pago del envío
+                {originalShipping === 0 && <span className="text-destructive text-xs">*</span>}
               </Label>
               <Select
-                value={shippingAccountId}
-                onValueChange={setShippingAccountId}
+                value={shippingPaymentSource}
+                onValueChange={(value) => {
+                  setShippingPaymentSource(value);
+                  setPaymentSourceError(null);
+                }}
                 disabled={isConfirming}
               >
-                <SelectTrigger className="h-10 w-full">
-                  <SelectValue />
+                <SelectTrigger
+                  id="shipping-payment-source"
+                  className="h-11 w-full"
+                  aria-invalid={!!paymentSourceError}
+                  aria-describedby={paymentSourceError ? "shipping-payment-source-error" : undefined}
+                >
+                  <SelectValue placeholder="Selecciona una cuenta o tarjeta" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="stored">
-                    {storedShippingName ? `Original (${storedShippingName})` : "Misma cuenta de la compra"}
-                  </SelectItem>
-                  {accounts.map((a) => (
-                    <SelectItem key={a.id} value={String(a.id)}>
-                      <div className="flex items-center justify-between gap-8 w-full">
-                        <span>{a.name}</span>
-                        {a.balance !== null && (
-                          <span className="text-xs text-muted-foreground font-mono">
-                            {format(Number(a.balance))}
-                          </span>
-                        )}
-                      </div>
+                  {originalShipping > 0 && (
+                    <SelectItem value="stored">
+                      {storedShippingName ? `Fuente original (${storedShippingName})` : "Fuente original"}
                     </SelectItem>
-                  ))}
+                  )}
+                  {accounts.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel>Cuentas</SelectLabel>
+                      {accounts.map((account) => (
+                        <SelectItem key={account.id} value={`account:${account.id}`}>
+                          <Wallet aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                          <span>{account.name}</span>
+                          {account.balance !== null && (
+                            <span className="ml-auto text-xs text-muted-foreground font-mono">
+                              {format(Number(account.balance))}
+                            </span>
+                          )}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
+                  {originalShipping === 0 && creditCards.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel>Tarjetas de crédito</SelectLabel>
+                      {creditCards.map((card) => (
+                        <SelectItem key={card.id} value={`card:${card.id}`}>
+                          <CreditCard aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                          <span>{card.name}{card.last_four ? ` ···· ${card.last_four}` : ""}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
                 </SelectContent>
               </Select>
+              {paymentSourceError && (
+                <p id="shipping-payment-source-error" className="text-xs text-destructive" role="alert">
+                  {paymentSourceError}
+                </p>
+              )}
+              {accounts.length === 0 && (originalShipping > 0 || creditCards.length === 0) && (
+                <p className="text-xs text-destructive" role="alert">
+                  No hay cuentas ni tarjetas activas disponibles para registrar el pago.
+                </p>
+              )}
             </div>
           )}
 
@@ -301,7 +361,7 @@ export function ConfirmPurchaseArrivalDialog({
                 <span>{format(newTotal)}</span>
               </div>
               <p className="text-xs text-muted-foreground pt-0.5">
-                Cuenta: {adjustmentAccountName}
+                Fuente de pago: {paymentSourceName}
               </p>
             </div>
           )}

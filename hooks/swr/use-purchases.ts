@@ -246,15 +246,32 @@ export function useEditPurchaseItem(id: number | null) {
 
 export function useConfirmPurchaseArrival(id: number | null) {
   const authFetch = useAuthFetch();
+  const { mutate: globalMutate } = useSWRConfig();
   const [isConfirming, setIsConfirming] = useState(false);
-  const confirmArrival = async (shipping?: number, shipping_account_id?: number) => {
+  const confirmArrival = async (input: {
+    shipping?: number;
+    shipping_account_id?: number;
+    shipping_credit_card_id?: number;
+  }) => {
     if (!id) throw new Error('ID requerido');
     setIsConfirming(true);
     try {
-      return await authFetch(`${KEY}/${id}`, {
+      const result = await authFetch(`${KEY}/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ shipping, shipping_account_id }),
+        body: JSON.stringify(input),
       });
+      await globalMutate(
+        (key) =>
+          typeof key === 'string' && (
+            key.startsWith('/api/transactions') ||
+            key.startsWith('/api/finances') ||
+            key.startsWith('/api/credit-card-transactions') ||
+            key.startsWith('/api/credit-cards/')
+          ),
+        undefined,
+        { revalidate: true, throwOnError: false },
+      );
+      return result;
     } finally {
       setIsConfirming(false);
     }
