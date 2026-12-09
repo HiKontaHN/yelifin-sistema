@@ -34,6 +34,18 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function collectQueries() {
+  const queries: { sql: string; values: unknown[] }[] = [];
+  mockSql.mockImplementation((strings: TemplateStringsArray, ...values: unknown[]) => {
+    const sql = strings.join(" ").replace(/\s+/g, " ").trim();
+    const fragment = { sql, values };
+    if (!sql || sql.startsWith("AND ")) return fragment;
+    queries.push(fragment);
+    return Promise.resolve([]);
+  });
+  return queries;
+}
+
 describe("GET /api/finances/transactions-view", () => {
   beforeEach(() => {
     mockSql.mockReset();
@@ -120,5 +132,71 @@ describe("GET /api/finances/transactions-view", () => {
       accounts: [{ id: 4, name: "Banco", balance: "500" }],
       credit_cards: [{ id: 5, name: "Visa", balance: "30" }],
     });
+  });
+
+  it.each(["Honorarios O'Hara", ""])(
+    "aplica la categoría %j a cuentas, totales y tarjetas junto con la búsqueda",
+    async (category) => {
+      const queries = collectQueries();
+
+      const params = new URLSearchParams({ source: "all", search: "abono", category });
+      const response = await GET(new NextRequest(`http://localhost/api/finances/transactions-view?${params}`));
+      expect(response.status).toBe(200);
+
+      for (const [query, alias] of [
+        [queries.find(({ sql }) => sql.includes("SELECT t.id, t.type")), "t"],
+        [queries.find(({ sql }) => sql.includes("AS total_income")), "t"],
+        [queries.find(({ sql }) => sql.includes("SELECT cct.id")), "cct"],
+      ] as const) {
+        expect(query?.values).toEqual(expect.arrayContaining([
+          7,
+          { sql: `AND COALESCE(BTRIM(${alias}.category), '') =`, values: [category] },
+          expect.objectContaining({
+            sql: expect.stringContaining(`${alias}.description ILIKE`),
+            values: expect.arrayContaining(["%abono%"]),
+          }),
+        ]));
+      }
+    },
+  );
+
+  it("incluye ingresos referenciados a ventas y excluye movimientos de tarjeta al elegir Ventas", async () => {
+    const queries = collectQueries();
+    const response = await GET(new NextRequest(
+      "http://localhost/api/finances/transactions-view?type=INCOME&category=Ventas",
+    ));
+    expect(response.status).toBe(200);
+    const accountQueries = queries.filter(({ sql }) => sql.includes("FROM transactions t"));
+    expect(accountQueries).toHaveLength(2);
+    for (const { values } of accountQueries) {
+      expect(values).toEqual(expect.arrayContaining([
+        { sql: "AND (COALESCE(BTRIM(t.category), '') = OR t.reference_type = 'SALE')", values: ["Ventas"] },
+        { sql: "AND t.type =", values: ["INCOME"] },
+      ]));
+    }
+    expect(queries.some(({ sql }) => sql.includes("FROM credit_card_transactions cct"))).toBe(false);
+  });
+
+  it("aplica el rango de fechas inclusivo a cuentas, totales y tarjetas", async () => {
+    const queries = collectQueries();
+    const response = await GET(new NextRequest(
+      "http://localhost/api/finances/transactions-view?from=2026-11-24&to=2026-11-30&month=12&year=2026",
+    ));
+    expect(response.status).toBe(200);
+    const movements = queries.filter(({ sql }) => sql.includes("FROM transactions t") || sql.includes("FROM credit_card_transactions cct"));
+    expect(movements).toHaveLength(3);
+    for (const { values } of movements) {
+      expect(values).toEqual(expect.arrayContaining([expect.objectContaining({
+        values: ["2026-11-24", "2026-12-01"],
+      })]));
+    }
+  });
+
+  it("rechaza rangos incompletos, invertidos o inválidos", async () => {
+    for (const query of ["from=2026-12-01", "from=2026-12-02&to=2026-12-01", "from=2026-02-29&to=2026-03-01"]) {
+      const response = await GET(new NextRequest(`http://localhost/api/finances/transactions-view?${query}`));
+      expect(response.status).toBe(400);
+    }
+    expect(mockSql).not.toHaveBeenCalled();
   });
 });

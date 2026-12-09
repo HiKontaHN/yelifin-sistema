@@ -4,7 +4,6 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -30,6 +29,7 @@ import {
   useTransactionsView, useDeleteTransaction,
   Transaction,
 } from "@/hooks/swr/use-transactions";
+import { useTransactionCategories } from "@/hooks/swr/use-transaction-categories";
 import { useSWRConfig } from "swr";
 import { Fab } from "@/components/ui/fab";
 import { useModulePermissions } from "@/hooks/use-module-permissions";
@@ -42,12 +42,17 @@ import { PurchaseDetailDialog } from "@/components/products/purchase-detail-dial
 import { toast } from "sonner";
 import { SearchBar } from "@/components/shared/search-bar";
 import {
+  DateRangePicker, LAST_MONTH_DATE_RANGE_PRESET, LAST_SEVEN_DAYS_DATE_RANGE_PRESET, THIS_MONTH_DATE_RANGE_PRESET,
+  type DateRangeValue,
+} from "@/components/shared/date-range-picker";
+import { SearchableSelect } from "@/components/shared/SearchableSelect";
+import {
   DataTableTimeSection, DEFAULT_DATA_TABLE_PAGE_SIZE,
   type DataTableTimeSectionColumn,
 } from "@/components/shared/data-table-time-section";
 import { useDebounce } from "@/hooks/use-debounce";
 import { cn } from "@/lib/utils";
-import { formatCalendarDate, todayInTimeZone, toCalendarDate } from "@/lib/date-utils";
+import { formatCalendarDate, isCalendarDate, todayInTimeZone, toCalendarDate } from "@/lib/date-utils";
 import { useTimezone } from "@/hooks/swr/use-timezone";
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -56,10 +61,27 @@ const formatDate = (d: string) =>
     day: "numeric", month: "short", year: "numeric",
   });
 
-const MONTH_NAMES = [
-  "", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+const TRANSACTION_DATE_PRESETS = [
+  THIS_MONTH_DATE_RANGE_PRESET,
+  LAST_MONTH_DATE_RANGE_PRESET,
+  LAST_SEVEN_DAYS_DATE_RANGE_PRESET,
 ];
+
+function restoreDateRange(params: Pick<URLSearchParams, "get">, year: number, month: number): DateRangeValue | null {
+  const from = params.get("from");
+  const to = params.get("to");
+  if (isCalendarDate(from) && isCalendarDate(to) && from <= to) return { from, to };
+
+  const date = params.get("date");
+  if (params.get("mode") === "date") return isCalendarDate(date) ? { from: date, to: date } : null;
+
+  const legacyMonth = Number(params.get("month"));
+  const legacyYear = Number(params.get("year"));
+  const hasMonth = Number.isInteger(legacyMonth) && legacyMonth >= 1 && legacyMonth <= 12;
+  const hasYear = Number.isInteger(legacyYear) && legacyYear >= 100 && legacyYear <= 9998;
+  if (!hasMonth && !hasYear) return null;
+  return THIS_MONTH_DATE_RANGE_PRESET.getRange(new Date(hasYear ? legacyYear : year, (hasMonth ? legacyMonth : month) - 1, 1));
+}
 
 const TYPE_CONFIG = {
   INCOME: {
@@ -181,24 +203,15 @@ export default function TransactionsPage() {
   const searchParams = useSearchParams();
   const { mutate: globalMutate } = useSWRConfig();
   const timezone = useTimezone();
-  const [currentYear, currentMonth] = todayInTimeZone(timezone).split("-").map(Number);
+  const organizationToday = todayInTimeZone(timezone);
+  const [currentYear, currentMonth, currentDay] = organizationToday.split("-").map(Number);
+  const defaultRange = THIS_MONTH_DATE_RANGE_PRESET.getRange(new Date(currentYear, currentMonth - 1, currentDay));
 
   // Filtros restaurados desde la URL — "volver" desde /sales/[id] (cuando
   // se hace clic en una transacción de tipo SALE) trae de vuelta esta
   // misma URL con todos los filtros y la página ya aplicados.
-  const [filterMode, setFilterMode] = useState<"month" | "date">(() => {
-    const v = searchParams.get("mode");
-    return v === "date" ? "date" : "month";
-  });
-  const [selectedYear, setSelectedYear] = useState(() => {
-    const v = Number(searchParams.get("year"));
-    return v > 0 ? v : currentYear;
-  });
-  const [selectedMonth, setSelectedMonth] = useState(() => {
-    const v = Number(searchParams.get("month"));
-    return v >= 1 && v <= 12 ? v : currentMonth;
-  });
-  const [specificDate, setSpecificDate] = useState(() => searchParams.get("date") ?? "");
+  const [customRange, setCustomRange] = useState(() => restoreDateRange(searchParams, currentYear, currentMonth));
+  const { from, to } = customRange ?? defaultRange;
   const [sourceFilter, setSourceFilter] = useState<string>(() => {
     const accountId = searchParams.get("account_id");
     return accountId ? accountId : "all";
@@ -207,6 +220,7 @@ export default function TransactionsPage() {
     const v = searchParams.get("type");
     return v && (TYPE_FILTERS as readonly string[]).includes(v) ? v : "all";
   });
+  const [categoryFilter, setCategoryFilter] = useState(() => searchParams.get("category")?.trim() ?? null);
   const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
   const [modalOpen, setModalOpen] = useState(false);
   const [page, setPage] = useState(() => {
@@ -226,18 +240,7 @@ export default function TransactionsPage() {
   const [viewingPurchaseId, setViewingPurchaseId] = useState<number | null>(null);
   const [analyticsTab, setAnalyticsTab] = useState<"expense" | "income">("expense");
 
-  useEffect(() => {
-    if (!searchParams.has("month")) setSelectedMonth(currentMonth);
-    if (!searchParams.has("year")) setSelectedYear(currentYear);
-  }, [timezone, currentMonth, currentYear, searchParams]);
-
   const { deleteTransaction, isDeleting } = useDeleteTransaction();
-
-  const periodParams = {
-    month: filterMode === "month" ? selectedMonth : undefined,
-    year: filterMode === "month" ? selectedYear : undefined,
-    date: filterMode === "date" && specificDate ? specificDate : undefined,
-  };
 
   const isCardFilter = sourceFilter.startsWith("cc-");
   const selectedCardId = isCardFilter ? Number(sourceFilter.replace("cc-", "")) : undefined;
@@ -254,7 +257,6 @@ export default function TransactionsPage() {
     transactions,
     creditCardTransactions: ccTxs,
     totals,
-    periods,
     accounts,
     creditCards,
     isLoading,
@@ -264,18 +266,23 @@ export default function TransactionsPage() {
     account_id: isAccountFilter ? Number(sourceFilter) : undefined,
     card_id: selectedCardId,
     type: accountTypeFilter,
+    category: categoryFilter ?? undefined,
     search: isSearching ? debouncedSearch.trim() : undefined,
-    ...(isSearching ? {} : periodParams),
+    ...(isSearching ? {} : { from, to }),
   });
+  const { categories } = useTransactionCategories({ status: "all", type: accountTypeFilter });
+  const cardCategoryType = accountTypeFilter === "INCOME" ? "PAYMENT"
+    : accountTypeFilter === "EXPENSE" ? "CHARGE" : undefined;
+  const categoryOptions = [...new Set([
+    ...categories.filter(({ type }) => !accountTypeFilter || type === accountTypeFilter).map(({ name }) => name.trim()),
+    ...transactions.filter(({ type }) => !accountTypeFilter || type === accountTypeFilter)
+      .map(({ type, reference_type, category }) => type === "INCOME" && reference_type === "SALE" ? "Ventas" : category?.trim()),
+    ...ccTxs.filter(({ type }) => !accountTypeFilter || type === cardCategoryType).map(({ category }) => category?.trim()),
+    ...(accountTypeFilter === "INCOME" ? ["Ventas"] : []),
+    categoryFilter,
+  ].filter((name): name is string => !!name))].sort((a, b) => a.localeCompare(b, "es"));
   const { format } = useCurrency();
   const { can_edit: canEdit, can_delete: canDelete } = useModulePermissions("FINANCES");
-
-  const availableYears = [...new Set([...periods.map((p) => p.year), currentYear])].sort((a, b) => b - a);
-  const monthsForYear = (y: number) => {
-    const months = periods.filter((p) => p.year === y).map((p) => p.month);
-    if (y === currentYear && !months.includes(currentMonth)) months.push(currentMonth);
-    return [...new Set(months)].sort((a, b) => b - a);
-  };
 
   // Al filtrar por tarjeta, los tiles se calculan de los movimientos de la
   // tarjeta (cargos/pagos), no de las transacciones de cuenta.
@@ -299,9 +306,7 @@ export default function TransactionsPage() {
 
   const periodLabel = isSearching
     ? `Resultados para "${debouncedSearch.trim()}"`
-    : filterMode === "date" && specificDate
-      ? formatDate(specificDate)
-      : `${MONTH_NAMES[selectedMonth]} ${selectedYear}`;
+    : from === to ? formatDate(from) : `${formatDate(from)} — ${formatDate(to)}`;
 
   // Reset page on filter changes — no en el primer render, para no pisar
   // la página restaurada desde la URL.
@@ -310,29 +315,29 @@ export default function TransactionsPage() {
     if (isFirstFilterRun.current) { isFirstFilterRun.current = false; return; }
     setPage(1);
   }, [
-    typeFilter, sourceFilter, filterMode,
-    selectedMonth, selectedYear, specificDate, debouncedSearch,
+    typeFilter, sourceFilter, categoryFilter, from, to, debouncedSearch,
   ]);
 
   // Reflejar los filtros en la URL (replace, no push) — permite que
   // "volver" desde /sales/[id] restaure todos los filtros y la página.
   useEffect(() => {
     const params = new URLSearchParams();
-    if (filterMode !== "month") params.set("mode", filterMode);
-    if (selectedYear !== currentYear) params.set("year", String(selectedYear));
-    if (selectedMonth !== currentMonth) params.set("month", String(selectedMonth));
-    if (specificDate) params.set("date", specificDate);
+    if (customRange) {
+      params.set("from", customRange.from);
+      params.set("to", customRange.to);
+    }
     if (sourceFilter !== "all") params.set("account_id", sourceFilter);
     if (typeFilter !== "all") params.set("type", typeFilter);
+    if (categoryFilter !== null) params.set("category", categoryFilter);
     if (debouncedSearch) params.set("q", debouncedSearch);
     if (page > 1) params.set("page", String(page));
     if (pageSize !== DEFAULT_DATA_TABLE_PAGE_SIZE) params.set("page_size", String(pageSize));
     const qs = params.toString();
     replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }, [
-    filterMode, selectedYear, selectedMonth, specificDate,
-    sourceFilter, typeFilter, debouncedSearch, page, pageSize,
-    currentMonth, currentYear, pathname, replace,
+    customRange,
+    sourceFilter, typeFilter, categoryFilter, debouncedSearch, page, pageSize,
+    pathname, replace,
   ]);
 
   // Sincroniza la pestaña del gráfico con el filtro de tipo
@@ -388,7 +393,7 @@ export default function TransactionsPage() {
         // El pago de tarjeta no es gasto nuevo: el consumo ya está
         // representado por los cargos CC (evita doble conteo).
         if (t.reference_type === "CREDIT_CARD_PAYMENT") continue;
-        const label = t.category?.trim() || "Sin categoría";
+        const label = t.type === "INCOME" && t.reference_type === "SALE" ? "Ventas" : t.category?.trim() || "Sin categoría";
         if (t.type === "EXPENSE") {
           expenseMap.set(label, (expenseMap.get(label) ?? 0) + Number(t.amount));
         } else if (t.type === "INCOME") {
@@ -698,60 +703,16 @@ export default function TransactionsPage() {
               )}
             </div>
 
-            <div className={isSearching ? "opacity-50 pointer-events-none" : ""}>
-              <div className="grid grid-cols-2 gap-1.5 rounded-xl border">
-                {(["month", "date"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    onClick={() => setFilterMode(mode)}
-                    className={cn(
-                      "rounded-lg py-2 text-sm font-medium transition-all duration-200",
-                      filterMode === mode
-                        ? "rounded-xl bg-primary/15 text-primary"
-                        : "text-muted-foreground hover:rounded-xl hover:bg-primary/15 hover:text-primary",
-                    )}
-                  >
-                    {mode === "month" ? "Por mes" : "Fecha exacta"}
-                  </button>
-                ))}
-              </div>
-
-              {filterMode === "month" ? (
-                <div className="grid grid-cols-2 gap-2 mt-2.5">
-                  <Select value={String(selectedMonth)} onValueChange={(v) => setSelectedMonth(Number(v))}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {monthsForYear(selectedYear).map((m) => (
-                        <SelectItem key={m} value={String(m)}>{MONTH_NAMES[m]}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={String(selectedYear)}
-                    onValueChange={(v) => {
-                      const y = Number(v);
-                      setSelectedYear(y);
-                      const months = periods.filter((p) => p.year === y).map((p) => p.month);
-                      if (months.length && !months.includes(selectedMonth)) setSelectedMonth(months[0]);
-                    }}
-                  >
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {availableYears.map((y) => (
-                        <SelectItem key={y} value={String(y)}>{y}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              ) : (
-                <Input
-                  type="date"
-                  value={specificDate}
-                  onChange={(e) => setSpecificDate(e.target.value)}
-                  className="w-full mt-2.5"
-                />
-              )}
-            </div>
+            <DateRangePicker
+              value={{ from, to }}
+              onChange={(range) => {
+                setCustomRange(range.from === defaultRange.from && range.to === defaultRange.to ? null : range);
+              }}
+              presets={TRANSACTION_DATE_PRESETS}
+              today={organizationToday}
+              disabled={isSearching}
+              className="sm:w-full"
+            />
 
             <div className="grid grid-cols-2 gap-2">
               {/* Fuente: cuentas + tarjetas */}
@@ -784,7 +745,10 @@ export default function TransactionsPage() {
                 </SelectContent>
               </Select>
 
-              <Select value={typeFilter} onValueChange={setTypeFilter}>
+              <Select value={typeFilter} onValueChange={(value) => {
+                setTypeFilter(value);
+                setCategoryFilter(null);
+              }}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Todos</SelectItem>
@@ -793,6 +757,18 @@ export default function TransactionsPage() {
                   <SelectItem value="TRANSFER">Transferencias</SelectItem>
                 </SelectContent>
               </Select>
+              <SearchableSelect
+                value={categoryFilter === null ? "all" : `category:${categoryFilter}`}
+                onValueChange={(value) => setCategoryFilter(value === "all" ? null : value.slice("category:".length))}
+                defaultOption={{ value: "all", label: "Todas las categorías" }}
+                items={[
+                  { value: "category:", label: "Sin categoría" },
+                  ...categoryOptions.map((name) => ({ value: `category:${name}`, label: name })),
+                ]}
+                placeholder="Categoría"
+                searchPlaceholder="Buscar categoría…"
+                className="col-span-2 w-full min-w-0"
+              />
             </div>
           </div>
 

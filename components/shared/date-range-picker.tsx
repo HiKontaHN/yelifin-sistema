@@ -52,6 +52,30 @@ const range = (from: Date, to: Date): DateRangeValue => ({
   to: formatInputDate(to),
 });
 
+export const THIS_MONTH_DATE_RANGE_PRESET: DateRangePreset = {
+  id: "this-month",
+  label: "Este mes",
+  getRange: (today) => range(
+    new Date(today.getFullYear(), today.getMonth(), 1),
+    new Date(today.getFullYear(), today.getMonth() + 1, 0),
+  ),
+};
+
+export const LAST_MONTH_DATE_RANGE_PRESET: DateRangePreset = {
+  id: "last-month",
+  label: "Mes anterior",
+  getRange: (today) => range(
+    new Date(today.getFullYear(), today.getMonth() - 1, 1),
+    new Date(today.getFullYear(), today.getMonth(), 0),
+  ),
+};
+
+export const LAST_SEVEN_DAYS_DATE_RANGE_PRESET: DateRangePreset = {
+  id: "last-7-days",
+  label: "Últimos 7 días",
+  getRange: (today) => range(shiftDays(today, -6), today),
+};
+
 export const DEFAULT_DATE_RANGE_PRESETS: DateRangePreset[] = [
   { id: "today", label: "Hoy", getRange: (today) => range(today, today) },
   { id: "yesterday", label: "Ayer", getRange: (today) => range(shiftDays(today, -1), shiftDays(today, -1)) },
@@ -63,15 +87,8 @@ export const DEFAULT_DATE_RANGE_PRESETS: DateRangePreset[] = [
       return range(shiftDays(today, -mondayOffset), today);
     },
   },
-  { id: "last-7-days", label: "Últimos 7 días", getRange: (today) => range(shiftDays(today, -6), today) },
-  {
-    id: "this-month",
-    label: "Este mes",
-    getRange: (today) => range(
-      new Date(today.getFullYear(), today.getMonth(), 1),
-      new Date(today.getFullYear(), today.getMonth() + 1, 0),
-    ),
-  },
+  LAST_SEVEN_DAYS_DATE_RANGE_PRESET,
+  THIS_MONTH_DATE_RANGE_PRESET,
   { id: "last-30-days", label: "Últimos 30 días", getRange: (today) => range(shiftDays(today, -29), today) },
   { id: "this-year", label: "Este año", getRange: (today) => range(new Date(today.getFullYear(), 0, 1), new Date(today.getFullYear(), 11, 31)) },
   {

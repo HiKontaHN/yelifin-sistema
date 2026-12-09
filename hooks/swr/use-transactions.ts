@@ -67,7 +67,10 @@ type TransactionsViewFilters = {
   month?: number;
   year?: number;
   date?: string;
+  from?: string;
+  to?: string;
   type?: string;
+  category?: string;
   search?: string;
 };
 
@@ -141,7 +144,10 @@ export function useTransactionsView(filters?: TransactionsViewFilters) {
   if (filters?.month) params.set("month", String(filters.month));
   if (filters?.year) params.set("year", String(filters.year));
   if (filters?.date) params.set("date", filters.date);
+  if (filters?.from) params.set("from", filters.from);
+  if (filters?.to) params.set("to", filters.to);
   if (filters?.type && filters.type !== "all") params.set("type", filters.type);
+  if (filters?.category !== undefined) params.set("category", filters.category);
   if (filters?.search) params.set("search", filters.search);
 
   const query = params.toString();

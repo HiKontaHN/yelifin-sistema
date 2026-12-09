@@ -7,6 +7,7 @@ import {
   verifyAuth,
 } from "@/lib/auth";
 import { getCalendarBounds } from "@/lib/date-bounds";
+import { addCalendarDays, isCalendarDate } from "@/lib/date-utils";
 
 const sql = neon(process.env.DATABASE_URL!);
 
@@ -35,6 +36,7 @@ export async function GET(request: NextRequest) {
     const accountId = parseOptionalId(searchParams.get("account_id"));
     const cardId = parseOptionalId(searchParams.get("card_id"));
     const type = searchParams.get("type") || null;
+    const category = searchParams.get("category")?.trim() ?? null;
     const search = searchParams.get("search")?.trim() || null;
 
     if (!['all', 'account', 'credit_card'].includes(source)) {
@@ -68,10 +70,25 @@ export async function GET(request: NextRequest) {
       canViewCards = planCanUseCards && permissions.get("CREDIT_CARDS") === true;
     }
 
-    const { startDate, endDate } = getCalendarBounds(searchParams, timezone);
+    const from = searchParams.get("from");
+    const to = searchParams.get("to");
+    if ((from !== null || to !== null) && (!isCalendarDate(from) || !isCalendarDate(to) || from > to)) {
+      return createErrorResponse("Rango de fechas inválido", 400);
+    }
+    const { startDate, endDate } = from && to
+      ? { startDate: from, endDate: addCalendarDays(to, 1) }
+      : getCalendarBounds(searchParams, timezone);
     const limit = search ? 1000 : 500;
+    const salesCategory = type === "INCOME" && category === "Ventas";
+    const cardType = category === null ? null : type === "INCOME" ? "PAYMENT" : type === "EXPENSE" ? "CHARGE" : null;
     const includeAccountMovements = source !== "credit_card";
-    const includeCardMovements = source !== "account" && canViewCards;
+    const includeCardMovements = source !== "account" && canViewCards && !salesCategory
+      && (category === null || type !== "TRANSFER");
+    const accountCategoryFilter = category === null
+      ? sql``
+      : salesCategory
+        ? sql`AND (COALESCE(BTRIM(t.category), '') = ${category} OR t.reference_type = 'SALE')`
+        : sql`AND COALESCE(BTRIM(t.category), '') = ${category}`;
 
     if ((source === "credit_card" || cardId !== null) && creditCardsFeature) {
       return creditCardsFeature;
@@ -97,6 +114,7 @@ export async function GET(request: NextRequest) {
                 ${search ? sql`` : sql`AND t.effective_date >= ${startDate}::date AND t.effective_date < ${endDate}::date`}
                 ${search ? sql`AND t.description ILIKE ${"%" + search + "%"}` : sql``}
                 ${accountId ? sql`AND (t.account_id = ${accountId} OR t.to_account_id = ${accountId})` : sql``}
+                ${accountCategoryFilter}
                 ${type ? sql`AND t.type = ${type}` : sql``}
               ORDER BY t.effective_date DESC, t.id DESC
               LIMIT ${limit}
@@ -115,6 +133,8 @@ export async function GET(request: NextRequest) {
                 ${search ? sql`` : sql`AND t.effective_date >= ${startDate}::date AND t.effective_date < ${endDate}::date`}
                 ${search ? sql`AND t.description ILIKE ${"%" + search + "%"}` : sql``}
                 ${accountId ? sql`AND (t.account_id = ${accountId} OR t.to_account_id = ${accountId})` : sql``}
+                ${accountCategoryFilter}
+                ${category !== null && type ? sql`AND t.type = ${type}` : sql``}
             `
           : Promise.resolve([]),
         includeCardMovements
@@ -139,6 +159,8 @@ export async function GET(request: NextRequest) {
                   OR s.sale_number ILIKE ${"%" + search + "%"}
                 )` : sql``}
                 ${cardId ? sql`AND cct.credit_card_id = ${cardId}` : sql``}
+                ${category === null ? sql`` : sql`AND COALESCE(BTRIM(cct.category), '') = ${category}`}
+                ${cardType ? sql`AND cct.type = ${cardType}` : sql``}
               ORDER BY cct.effective_date DESC, cct.id DESC
               LIMIT ${limit}
             `
