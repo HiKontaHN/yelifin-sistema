@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/exchange-rate/route.ts
 // Tipo de cambio USD → HNL sugerido — el cron de app/api/cron/exchange-rate
 // lo actualiza a diario desde el BCH. Cualquier usuario autenticado puede
@@ -16,7 +17,9 @@ import { syncExchangeRateFromBCH } from "@/lib/bch-exchange-rate";
 
 const sql = neon(process.env.DATABASE_URL!);
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/exchange-rate", handleGET);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
 

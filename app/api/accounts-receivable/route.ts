@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { verifyAuth, createErrorResponse, isAuthSuccess, requireFeature, requireModule } from "@/lib/auth";
@@ -16,7 +17,10 @@ async function authFor(request: NextRequest, permission: "canView" | "canEdit") 
   return { auth } as const;
 }
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/accounts-receivable", handleGET);
+export const POST = monitorRoute("POST /api/accounts-receivable", handlePOST);
+
+async function handleGET(request: NextRequest) {
   const checked = await authFor(request, "canView");
   if ("response" in checked) return checked.response;
   const search = request.nextUrl.searchParams.get("search")?.trim() || null;
@@ -45,7 +49,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const checked = await authFor(request, "canEdit");
   if ("response" in checked) return checked.response;
   try {

@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { createErrorResponse, isAuthSuccess, verifyAuth } from "@/lib/auth";
@@ -15,7 +16,10 @@ function catalogData(catalogPublicId: unknown, catalogPublicSlug: unknown) {
 
 class InvalidCatalogSelectionError extends Error {}
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/organization/catalog", handleGET);
+export const POST = monitorRoute("POST /api/organization/catalog", handlePOST);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   if (!auth.data.isOwner) return createErrorResponse("Solo el dueño puede administrar el catálogo", 403);
@@ -66,7 +70,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   if (!auth.data.isOwner) return createErrorResponse("Solo el dueño puede administrar el catálogo", 403);

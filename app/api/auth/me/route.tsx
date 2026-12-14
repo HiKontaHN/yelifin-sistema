@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/auth/me/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -8,7 +9,10 @@ import { DEFAULT_LOCALE, DEFAULT_TIMEZONE, ageOnCalendarDate, isCalendarDate, is
 
 const sql = neon(process.env.DATABASE_URL!);
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/auth/me", handleGET);
+export const PATCH = monitorRoute("PATCH /api/auth/me", handlePATCH);
+
+async function handleGET(request: NextRequest) {
   try {
     const sessionCookie = request.cookies.get("hikonta_auth")?.value;
     let firebaseUid: string;
@@ -276,7 +280,7 @@ export async function GET(request: NextRequest) {
 }
 
 // ── PATCH /api/auth/me — actualizar perfil de usuario ─────────────────────────
-export async function PATCH(request: NextRequest) {
+async function handlePATCH(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
 

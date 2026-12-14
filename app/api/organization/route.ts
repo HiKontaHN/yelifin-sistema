@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/organization/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -6,7 +7,10 @@ import { isValidTimeZone } from "@/lib/date-utils";
 
 const sql = neon(process.env.DATABASE_URL!);
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/organization", handleGET);
+export const PATCH = monitorRoute("PATCH /api/organization", handlePATCH);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuth(request, { allowMobileRead: true });
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
 
@@ -26,7 +30,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function PATCH(request: NextRequest) {
+async function handlePATCH(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
 

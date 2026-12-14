@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/sales/[id]/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -31,7 +32,11 @@ function itemKey(productId: number, variantId: number | null) {
 }
 
 // ── GET /api/sales/[id] ────────────────────────────────────────────────
-export async function GET(request: NextRequest, { params }: Params) {
+export const GET = monitorRoute("GET /api/sales/[id]", handleGET);
+export const PATCH = monitorRoute("PATCH /api/sales/[id]", handlePATCH);
+export const DELETE = monitorRoute("DELETE /api/sales/[id]", handleDELETE);
+
+async function handleGET(request: NextRequest, { params }: Params) {
   const auth = await verifyAuth(request, { allowMobileRead: true });
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, 'SALES', 'canView');
@@ -160,7 +165,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 }
 
 // ── PATCH /api/sales/[id] ──────────────────────────────────────────────
-export async function PATCH(request: NextRequest, { params }: Params) {
+async function handlePATCH(request: NextRequest, { params }: Params) {
   const mobile = !request.cookies.get("hikonta_auth")?.value;
   const auth = mobile
     ? await verifyAuthAndSubscription(request, { mobileWriteMethod: "PATCH" })
@@ -1182,7 +1187,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 }
 
 // ── DELETE /api/sales/[id] ─────────────────────────────────────────────
-export async function DELETE(request: NextRequest, { params }: Params) {
+async function handleDELETE(request: NextRequest, { params }: Params) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, 'SALES', 'canDelete');

@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/inventory/existing/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -8,7 +9,9 @@ import { resolveBusinessDateInput, todayInTimeZone } from "@/lib/date-utils";
 
 const sql = neon(process.env.DATABASE_URL!);
 
-export async function POST(request: NextRequest) {
+export const POST = monitorRoute("POST /api/inventory/existing", handlePOST);
+
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, 'INVENTORY', 'canEdit');

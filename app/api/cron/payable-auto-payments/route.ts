@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { withTransaction } from "@/lib/db-transaction";
@@ -18,7 +19,9 @@ function nextDate(value: string, frequency: string, day?: number | null) {
   return addCalendarDays(value, frequency === "WEEKLY" ? 7 : frequency === "BIWEEKLY" ? 14 : 30);
 }
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/cron/payable-auto-payments", handleGET);
+
+async function handleGET(request: NextRequest) {
   const authHeader = request.headers.get("authorization");
   if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return Response.json({ error: "No autorizado" }, { status: 401 });

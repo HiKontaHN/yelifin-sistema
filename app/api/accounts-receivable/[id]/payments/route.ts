@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { verifyAuth, createErrorResponse, isAuthSuccess, requireFeature, requireModule } from "@/lib/auth";
@@ -7,7 +8,9 @@ import { instantToCalendarDate, isCalendarDate, todayInTimeZone } from "@/lib/da
 const sql = neon(process.env.DATABASE_URL!);
 const FEATURE = "finances.receivables_payables";
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const POST = monitorRoute("POST /api/accounts-receivable/[id]/payments", handlePOST);
+
+async function handlePOST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, "FINANCES", "canEdit", "ACCOUNTS");

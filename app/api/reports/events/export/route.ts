@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { verifyAuth, createErrorResponse, isAuthSuccess, requireModule, requireFeature, getModulePermissions } from "@/lib/auth";
@@ -285,7 +286,9 @@ async function generatePDF(
 }
 
 // ── Route handler ──────────────────────────────────────────────────────
-export async function POST(request: NextRequest) {
+export const POST = monitorRoute("POST /api/reports/events/export", handlePOST);
+
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, 'REPORTS', 'canView', 'EVENTS');

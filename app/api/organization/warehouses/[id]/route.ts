@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/organization/warehouses/[id]/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -7,7 +8,9 @@ const sql = neon(process.env.DATABASE_URL!);
 
 type Params = { params: Promise<{ id: string }> };
 
-export async function PATCH(request: NextRequest, { params }: Params) {
+export const PATCH = monitorRoute("PATCH /api/organization/warehouses/[id]", handlePATCH);
+
+async function handlePATCH(request: NextRequest, { params }: Params) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "inventory.adjust");

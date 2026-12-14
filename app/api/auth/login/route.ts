@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/auth/login/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth } from "@/lib/firebase-admin";
@@ -10,7 +11,9 @@ const sql = neon(process.env.DATABASE_URL!);
 const SESSION_COOKIE = "hikonta_auth";
 const SESSION_MAX_AGE = 60 * 60 * 24 * 5;
 
-export async function POST(req: NextRequest) {
+export const POST = monitorRoute("POST /api/auth/login", handlePOST);
+
+async function handlePOST(req: NextRequest) {
   if (!hasValidRequestOrigin(req)) {
     return NextResponse.json({ error: "Origen no autorizado" }, { status: 403 });
   }

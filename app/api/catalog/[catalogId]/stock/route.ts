@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { upgradeWebSocket } from "@vercel/functions";
 import type { NextRequest } from "next/server";
 
@@ -12,7 +13,9 @@ export const maxDuration = 300;
 
 const NO_CACHE = { "Cache-Control": "no-store" };
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ catalogId: string }> }) {
+export const GET = monitorRoute("GET /api/catalog/[catalogId]/stock", handleGET);
+
+async function handleGET(request: NextRequest, { params }: { params: Promise<{ catalogId: string }> }) {
   const { catalogId: param } = await params;
   const catalogId = param.toLowerCase();
   if (!isCatalogId(catalogId)) return new Response(null, { status: 404, headers: NO_CACHE });

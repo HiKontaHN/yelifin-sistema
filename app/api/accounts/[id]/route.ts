@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/accounts/[id]/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -7,7 +8,10 @@ const sql = neon(process.env.DATABASE_URL!);
 
 type Params = { params: Promise<{ id: string }> };
 
-export async function PATCH(request: NextRequest, { params }: Params) {
+export const PATCH = monitorRoute("PATCH /api/accounts/[id]", handlePATCH);
+export const DELETE = monitorRoute("DELETE /api/accounts/[id]", handleDELETE);
+
+async function handlePATCH(request: NextRequest, { params }: Params) {
   const auth = await verifyAuthAndSubscription(request, { mobileWriteMethod: "PATCH" });
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "finances.accounts");
@@ -44,7 +48,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: Params) {
+async function handleDELETE(request: NextRequest, { params }: Params) {
   const auth = await verifyAuthAndSubscription(request, { mobileWriteMethod: "DELETE" });
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "finances.accounts");

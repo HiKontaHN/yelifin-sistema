@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { createErrorResponse, isAuthSuccess, requireFeature, verifyAuth } from "@/lib/auth";
@@ -11,7 +12,9 @@ type PermissionRow = {
   can_view: boolean;
 };
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/finances/view", handleGET);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const creditCardsFeature = await requireFeature(auth.data.orgId, "finances.credit_cards");

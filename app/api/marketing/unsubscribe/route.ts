@@ -1,10 +1,13 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest, NextResponse } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { verifyUnsubscribeToken } from "@/lib/marketing-unsubscribe";
 
 const sql = neon(process.env.DATABASE_URL!);
 
-export async function POST(request: NextRequest) {
+export const POST = monitorRoute("POST /api/marketing/unsubscribe", handlePOST);
+
+async function handlePOST(request: NextRequest) {
   const contentType = request.headers.get("content-type") ?? "";
   let token = "";
 

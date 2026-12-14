@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/auth/register/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth } from "@/lib/firebase-admin";
@@ -64,7 +65,9 @@ async function checkGoogleRegistration(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+export const POST = monitorRoute("POST /api/auth/register", handlePOST);
+
+async function handlePOST(req: NextRequest) {
   if (req.nextUrl.searchParams.get("check") === "google") {
     return checkGoogleRegistration(req);
   }

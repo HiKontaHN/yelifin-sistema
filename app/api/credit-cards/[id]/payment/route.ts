@@ -1,10 +1,13 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/credit-cards/[id]/payment/route.ts
 import { NextRequest } from "next/server";
 import { verifyAuthAndSubscription, createErrorResponse, isAuthSuccess, requireFeature, requireModule } from "@/lib/auth";
 import { withTransaction } from "@/lib/db-transaction";
 import { resolveBusinessDateInput, todayInTimeZone } from "@/lib/date-utils";
 
-export async function POST(
+export const POST = monitorRoute("POST /api/credit-cards/[id]/payment", handlePOST);
+
+async function handlePOST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {

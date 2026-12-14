@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/partners/invite-info/route.ts
 //
 // GET público (sin auth) — usado por /register?ref=CODIGO para mostrarle al
@@ -10,7 +11,9 @@ import { rateLimit, getClientIP } from "@/lib/rate-limit";
 
 const sql = neon(process.env.DATABASE_URL!);
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/partners/invite-info", handleGET);
+
+async function handleGET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
   if (!code) return Response.json({ data: { valid: false } });
 

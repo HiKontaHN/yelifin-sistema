@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth } from "@/lib/firebase-admin";
 import { neon } from "@neondatabase/serverless";
@@ -8,7 +9,11 @@ const sql = neon(process.env.DATABASE_URL!);
 const SESSION_COOKIE = "hikonta_auth";
 const SESSION_MAX_AGE = 60 * 60 * 24 * 5;
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/auth/session", handleGET);
+export const POST = monitorRoute("POST /api/auth/session", handlePOST);
+export const DELETE = monitorRoute("DELETE /api/auth/session", handleDELETE);
+
+async function handleGET(request: NextRequest) {
   try {
     const sessionCookie = request.cookies.get(SESSION_COOKIE)?.value;
     if (!sessionCookie) return NextResponse.json({ error: "Sesión ausente" }, { status: 401 });
@@ -29,7 +34,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   if (!hasValidRequestOrigin(request)) {
     return NextResponse.json({ error: "Origen no autorizado" }, { status: 403 });
   }
@@ -90,7 +95,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function DELETE(request: NextRequest) {
+async function handleDELETE(request: NextRequest) {
   if (!hasValidRequestOrigin(request)) {
     return NextResponse.json({ error: "Origen no autorizado" }, { status: 403 });
   }

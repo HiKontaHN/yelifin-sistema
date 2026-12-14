@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { verifyAuth, createErrorResponse, isAuthSuccess, requireFeature, requireModule } from "@/lib/auth";
@@ -6,7 +7,10 @@ import { withTransaction } from "@/lib/db-transaction";
 const sql = neon(process.env.DATABASE_URL!);
 const FEATURE = "finances.receivables_payables";
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const GET = monitorRoute("GET /api/accounts-receivable/[id]", handleGET);
+export const DELETE = monitorRoute("DELETE /api/accounts-receivable/[id]", handleDELETE);
+
+async function handleGET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, "FINANCES", "canView", "ACCOUNTS");
@@ -48,7 +52,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleDELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, "FINANCES", "canDelete", "ACCOUNTS");

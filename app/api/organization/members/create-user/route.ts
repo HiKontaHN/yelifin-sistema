@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/organization/members/create-user/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -8,7 +9,9 @@ import { teamInviteTemplate } from "@/lib/email-templates";
 
 const sql = neon(process.env.DATABASE_URL!);
 
-export async function POST(request: NextRequest) {
+export const POST = monitorRoute("POST /api/organization/members/create-user", handlePOST);
+
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
 

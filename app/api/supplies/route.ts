@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/supplies/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -6,7 +7,10 @@ import { verifyAuth, createErrorResponse, isAuthSuccess, requireModule, verifyRe
 const sql = neon(process.env.DATABASE_URL!);
 
 // GET /api/supplies?search=...&page=1&limit=15
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/supplies", handleGET);
+export const POST = monitorRoute("POST /api/supplies", handlePOST);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, 'INVENTORY', 'canView', 'SUPPLIES');
@@ -60,7 +64,7 @@ export async function GET(request: NextRequest) {
 }
 
 // POST /api/supplies
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, 'INVENTORY', 'canEdit', 'SUPPLIES');

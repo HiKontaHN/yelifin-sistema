@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/industries/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -7,7 +8,9 @@ const sql = neon(process.env.DATABASE_URL!);
 
 // GET /api/industries — catálogo para el selector de onboarding/settings.
 // Autenticado (no público): se usa dentro de la app, no en la landing.
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/industries", handleGET);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
 

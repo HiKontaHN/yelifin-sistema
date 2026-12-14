@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/accounts/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -14,7 +15,10 @@ const sql = neon(process.env.DATABASE_URL!);
 // acceso al módulo FINANZAS.
 const ACCOUNT_SELECTOR_MODULES: OrgModule[] = ["FINANCES", "SALES", "INVENTORY", "PRODUCTS", "EVENTS"];
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/accounts", handleGET);
+export const POST = monitorRoute("POST /api/accounts", handlePOST);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuthAndSubscription(request, { allowMobileRead: true });
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "finances.accounts");
@@ -61,7 +65,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuthAndSubscription(request, { mobileWriteMethod: "POST" });
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "finances.accounts");

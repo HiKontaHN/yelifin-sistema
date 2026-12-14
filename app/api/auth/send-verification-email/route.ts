@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/auth/send-verification-email/route.ts
 // Reemplaza el sendEmailVerification() del cliente (que hacía que Firebase
 // mandara el correo con su propia plantilla). El código de verificación lo
@@ -21,7 +22,9 @@ import { sendMail } from "@/lib/mailer";
 import { verifyEmailTemplate } from "@/lib/email-templates";
 import { sharedRateLimit, getClientIP } from "@/lib/rate-limit";
 
-export async function POST(request: NextRequest) {
+export const POST = monitorRoute("POST /api/auth/send-verification-email", handlePOST);
+
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuth(request, { allowUnverifiedEmail: true });
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   if (auth.data.emailVerified) {

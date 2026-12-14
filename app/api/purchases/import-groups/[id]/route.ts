@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import {
   createErrorResponse,
@@ -11,7 +12,9 @@ import { withTransaction } from "@/lib/db-transaction";
 import { CARDS_NOT_IN_PLAN } from "@/lib/plan-messages";
 import { applyImportGroupAction, IMPORT_GROUP_UUID, ImportGroupError, parseImportGroupAction } from "@/lib/purchase-import-group";
 
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const PATCH = monitorRoute("PATCH /api/purchases/import-groups/[id]", handlePATCH);
+
+async function handlePATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "inventory.purchases");

@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
 
@@ -9,7 +10,10 @@ import {
 
 const sql = neon(process.env.DATABASE_URL!);
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/organization/social-links", handleGET);
+export const PUT = monitorRoute("PUT /api/organization/social-links", handlePUT);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   if (!auth.data.isOwner) return createErrorResponse("Solo el dueño puede administrar las redes sociales", 403);
@@ -31,7 +35,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function PUT(request: NextRequest) {
+async function handlePUT(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   if (!auth.data.isOwner) return createErrorResponse("Solo el dueño puede administrar las redes sociales", 403);

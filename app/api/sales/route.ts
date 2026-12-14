@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/sales/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -72,7 +73,10 @@ function resolveRange(params: URLSearchParams, tz: string) {
 }
 
 // ── GET /api/sales ─────────────────────────────────────────────────────
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/sales", handleGET);
+export const POST = monitorRoute("POST /api/sales", handlePOST);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuth(request, { allowMobileRead: true });
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, 'SALES', 'canView');
@@ -210,7 +214,7 @@ export async function GET(request: NextRequest) {
 }
 
 // ── POST /api/sales ────────────────────────────────────────────────────
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, 'SALES', 'canEdit');

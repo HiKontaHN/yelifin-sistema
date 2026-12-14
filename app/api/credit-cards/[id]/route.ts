@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/credit-cards/[id]/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -6,7 +7,11 @@ import { getCreditCardCycleStart } from "@/lib/credit-card-cycle";
 
 const sql = neon(process.env.DATABASE_URL!);
 
-export async function GET(
+export const GET = monitorRoute("GET /api/credit-cards/[id]", handleGET);
+export const PATCH = monitorRoute("PATCH /api/credit-cards/[id]", handlePATCH);
+export const DELETE = monitorRoute("DELETE /api/credit-cards/[id]", handleDELETE);
+
+async function handleGET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -65,7 +70,7 @@ export async function GET(
   }
 }
 
-export async function PATCH(
+async function handlePATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -118,7 +123,7 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
+async function handleDELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {

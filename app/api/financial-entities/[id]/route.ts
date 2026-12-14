@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { verifyAuth, createErrorResponse, isAuthSuccess, requireFeature, requireModule } from "@/lib/auth";
@@ -19,7 +20,10 @@ async function getContext(request: NextRequest, params: RouteParams, permission:
   return { auth, id };
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: RouteParams }) {
+export const PATCH = monitorRoute("PATCH /api/financial-entities/[id]", handlePATCH);
+export const DELETE = monitorRoute("DELETE /api/financial-entities/[id]", handleDELETE);
+
+async function handlePATCH(request: NextRequest, { params }: { params: RouteParams }) {
   const context = await getContext(request, params, "canEdit");
   if (context.error) return context.error;
 
@@ -53,7 +57,7 @@ export async function PATCH(request: NextRequest, { params }: { params: RoutePar
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: RouteParams }) {
+async function handleDELETE(request: NextRequest, { params }: { params: RouteParams }) {
   const context = await getContext(request, params, "canDelete");
   if (context.error) return context.error;
 

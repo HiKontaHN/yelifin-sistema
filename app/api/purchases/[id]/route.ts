@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/purchases/[id]/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -24,7 +25,11 @@ class PurchaseStateConflictError extends Error {
 // Si la compra pertenece a una importación de Excel (import_batch_id no
 // nulo), agrupa TODAS las compras de esa misma ejecución de importación
 // (una por fila) y devuelve sus items juntos, como un solo lote.
-export async function GET(request: NextRequest, { params }: Params) {
+export const GET = monitorRoute("GET /api/purchases/[id]", handleGET);
+export const PATCH = monitorRoute("PATCH /api/purchases/[id]", handlePATCH);
+export const DELETE = monitorRoute("DELETE /api/purchases/[id]", handleDELETE);
+
+async function handleGET(request: NextRequest, { params }: Params) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "inventory.purchases");
@@ -122,7 +127,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 }
 
 // ── PATCH /api/purchases/[id] — confirmar llegada de inventario ────────
-export async function PATCH(request: NextRequest, { params }: Params) {
+async function handlePATCH(request: NextRequest, { params }: Params) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "inventory.purchases");
@@ -708,7 +713,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 }
 
 // ── DELETE /api/purchases/[id] — cancelar compra pendiente ─────────────
-export async function DELETE(request: NextRequest, { params }: Params) {
+async function handleDELETE(request: NextRequest, { params }: Params) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "inventory.purchases");

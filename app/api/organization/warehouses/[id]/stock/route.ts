@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/organization/warehouses/[id]/stock/route.ts
 // Stock disponible por producto/variante en una bodega (para transferencias).
 import { NextRequest } from "next/server";
@@ -8,7 +9,9 @@ const sql = neon(process.env.DATABASE_URL!);
 
 type Params = { params: Promise<{ id: string }> };
 
-export async function GET(request: NextRequest, { params }: Params) {
+export const GET = monitorRoute("GET /api/organization/warehouses/[id]/stock", handleGET);
+
+async function handleGET(request: NextRequest, { params }: Params) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "inventory.view");

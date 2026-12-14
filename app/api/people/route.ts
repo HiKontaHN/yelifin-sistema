@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { verifyAuth, createErrorResponse, isAuthSuccess, requireFeature, requireModule } from "@/lib/auth";
@@ -7,7 +8,10 @@ const sql = neon(process.env.DATABASE_URL!);
 const FEATURE = "customers.manage";
 const ROLES = ["CLIENT", "SUPPLIER", "THIRD_PARTY", "CONTACT"] as const;
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/people", handleGET);
+export const POST = monitorRoute("POST /api/people", handlePOST);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, "CUSTOMERS", "canView");
@@ -49,7 +53,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, "CUSTOMERS", "canEdit");

@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/inventory/import/route.ts
 // Import masivo por Excel: productos + inventario (listo / pendiente de llegar),
 // con una compra por fila de inventario y un identificador común de importación.
@@ -33,7 +34,9 @@ const sql = neon(process.env.DATABASE_URL!);
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
 const BATCH_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function POST(request: NextRequest) {
+export const POST = monitorRoute("POST /api/inventory/import", handlePOST);
+
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, "INVENTORY", "canEdit");

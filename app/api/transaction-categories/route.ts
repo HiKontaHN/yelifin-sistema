@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/transaction-categories/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -9,7 +10,12 @@ const sql = neon(process.env.DATABASE_URL!);
 const VALID_TYPES = ["INCOME", "EXPENSE", "TRANSFER"] as const;
 type TransactionType = (typeof VALID_TYPES)[number];
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/transaction-categories", handleGET);
+export const POST = monitorRoute("POST /api/transaction-categories", handlePOST);
+export const PATCH = monitorRoute("PATCH /api/transaction-categories", handlePATCH);
+export const DELETE = monitorRoute("DELETE /api/transaction-categories", handleDELETE);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "finances.transactions");
@@ -79,7 +85,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "finances.custom_categories");
@@ -126,7 +132,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function PATCH(request: NextRequest) {
+async function handlePATCH(request: NextRequest) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "finances.custom_categories");
@@ -172,7 +178,7 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-export async function DELETE(request: NextRequest) {
+async function handleDELETE(request: NextRequest) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "finances.custom_categories");

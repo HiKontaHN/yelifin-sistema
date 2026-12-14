@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/cron/inventory-snapshot/route.ts
 //
 // Cron diario (ver vercel.json) que guarda una foto del stock/valor de
@@ -27,7 +28,9 @@ export const maxDuration = 60;
 
 const SNAPSHOT_ELIGIBLE_PLAN_SLUGS = ["pro", "admin", "original"];
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/cron/inventory-snapshot", handleGET);
+
+async function handleGET(request: NextRequest) {
   // Vercel agrega este header automáticamente en cada invocación de cron
   // cuando CRON_SECRET está configurado — rechaza cualquier otra llamada.
   const authHeader = request.headers.get("authorization");

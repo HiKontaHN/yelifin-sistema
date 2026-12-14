@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/products/[id]/variants/suggest-sku/route.ts
 // GET ?count=N  → próximos N SKUs de variante disponibles para el producto
 // GET ?check=X  → disponibilidad del SKU X
@@ -10,7 +11,9 @@ const sql = neon(process.env.DATABASE_URL!);
 
 type Params = { params: Promise<{ id: string }> };
 
-export async function GET(request: NextRequest, { params }: Params) {
+export const GET = monitorRoute("GET /api/products/[id]/variants/suggest-sku", handleGET);
+
+async function handleGET(request: NextRequest, { params }: Params) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "products.variants");

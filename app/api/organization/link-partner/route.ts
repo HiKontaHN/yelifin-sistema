@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/organization/link-partner/route.ts
 //
 // Vincula la org del usuario autenticado al portafolio de un partner
@@ -20,7 +21,9 @@ const REASON_MESSAGE: Record<string, string> = {
   ALREADY_LINKED: "Tu negocio ya está vinculado a un partner.",
 };
 
-export async function POST(request: NextRequest) {
+export const POST = monitorRoute("POST /api/organization/link-partner", handlePOST);
+
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
 

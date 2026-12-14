@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextResponse, type NextRequest } from "next/server";
 import { meetsPasswordPolicy } from "@/lib/password-policy";
 import { getClientIP, sharedRateLimit } from "@/lib/rate-limit";
@@ -13,7 +14,9 @@ function reply(body: object, status: number, retryAfterSec?: number) {
   return NextResponse.json(body, { status, headers });
 }
 
-export async function POST(request: NextRequest) {
+export const POST = monitorRoute("POST /api/auth/reset-password", handlePOST);
+
+async function handlePOST(request: NextRequest) {
   if (!hasValidRequestOrigin(request)) return reply({ error: "Origen no autorizado" }, 403);
 
   const { allowed, retryAfterSec } = await sharedRateLimit(

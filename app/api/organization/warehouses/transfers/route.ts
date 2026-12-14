@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/organization/warehouses/transfers/route.ts
 // Mueve stock de una bodega a otra: consume FIFO en el origen (mismo
 // mecanismo atómico que una venta) y crea un lote nuevo en el destino con
@@ -12,7 +13,10 @@ import { todayInTimeZone } from "@/lib/date-utils";
 
 const sql = neon(process.env.DATABASE_URL!);
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/organization/warehouses/transfers", handleGET);
+export const POST = monitorRoute("POST /api/organization/warehouses/transfers", handlePOST);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const movementsFeature = await requireFeature(auth.data.orgId, "inventory.movements");
@@ -57,7 +61,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "inventory.adjust");

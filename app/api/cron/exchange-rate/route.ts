@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/cron/exchange-rate/route.ts
 //
 // Cron diario (ver vercel.json) que sincroniza el tipo de cambio USD → HNL
@@ -20,7 +21,9 @@ const sql = neon(process.env.DATABASE_URL!);
 
 export const maxDuration = 30;
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/cron/exchange-rate", handleGET);
+
+async function handleGET(request: NextRequest) {
   const authHeader = request.headers.get("authorization");
   if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return Response.json({ error: "No autorizado" }, { status: 401 });

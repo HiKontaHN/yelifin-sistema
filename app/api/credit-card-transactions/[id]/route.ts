@@ -1,9 +1,13 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import { verifyAuthAndSubscription, createErrorResponse, isAuthSuccess, requireFeature, requireModule } from "@/lib/auth";
 import { withTransaction } from "@/lib/db-transaction";
 import { resolveBusinessDateInput } from "@/lib/date-utils";
 
-export async function PATCH(
+export const PATCH = monitorRoute("PATCH /api/credit-card-transactions/[id]", handlePATCH);
+export const DELETE = monitorRoute("DELETE /api/credit-card-transactions/[id]", handleDELETE);
+
+async function handlePATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -124,7 +128,7 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
+async function handleDELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {

@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import {
@@ -22,7 +23,9 @@ function parseOptionalId(value: string | null) {
   return Number.isSafeInteger(id) && id > 0 ? id : Number.NaN;
 }
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/finances/transactions-view", handleGET);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const creditCardsFeature = await requireFeature(auth.data.orgId, "finances.credit_cards");

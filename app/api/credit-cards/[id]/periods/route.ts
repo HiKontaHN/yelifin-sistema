@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/credit-cards/[id]/periods/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -5,7 +6,9 @@ import { verifyAuthAndSubscription, createErrorResponse, isAuthSuccess, requireF
 
 const sql = neon(process.env.DATABASE_URL!);
 
-export async function GET(
+export const GET = monitorRoute("GET /api/credit-cards/[id]/periods", handleGET);
+
+async function handleGET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {

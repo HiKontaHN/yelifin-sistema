@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { createHash } from "node:crypto";
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -11,7 +12,9 @@ const sql = neon(process.env.DATABASE_URL!);
 const ACCOUNT_NOT_FOUND = "No hay una cuenta de HiKonta registrada con ese correo.";
 const SEND_FAILED = "No se pudo enviar el correo de recuperación. Intenta de nuevo más tarde.";
 
-export async function POST(request: NextRequest) {
+export const POST = monitorRoute("POST /api/auth/send-password-reset", handlePOST);
+
+async function handlePOST(request: NextRequest) {
   // 5 solicitudes por IP cada 10 minutos.
   const { allowed, retryAfterSec } = await sharedRateLimit(
     `send-password-reset:${getClientIP(request)}`,

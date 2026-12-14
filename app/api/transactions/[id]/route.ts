@@ -1,10 +1,14 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/transactions/[id]/route.ts
 import { NextRequest } from "next/server";
 import { verifyAuthAndSubscription, createErrorResponse, isAuthSuccess, requireFeature, requireModule } from "@/lib/auth";
 import { withTransaction } from "@/lib/db-transaction";
 import { resolveBusinessDateInput } from "@/lib/date-utils";
 
-export async function DELETE(
+export const DELETE = monitorRoute("DELETE /api/transactions/[id]", handleDELETE);
+export const PATCH = monitorRoute("PATCH /api/transactions/[id]", handlePATCH);
+
+async function handleDELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -91,7 +95,7 @@ export async function DELETE(
 
 // Agregar al mismo app/api/transactions/[id]/route.ts
 
-export async function PATCH(
+async function handlePATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {

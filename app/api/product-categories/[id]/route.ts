@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { neon, NeonDbError } from "@neondatabase/serverless";
 import type { NextRequest } from "next/server";
 
@@ -7,7 +8,10 @@ import { isProductCategoryReferenceError, productCategoryId, productCategoryName
 const sql = neon(process.env.DATABASE_URL!);
 type Params = { params: Promise<{ id: string }> };
 
-export async function PATCH(request: NextRequest, { params }: Params) {
+export const PATCH = monitorRoute("PATCH /api/product-categories/[id]", handlePATCH);
+export const DELETE = monitorRoute("DELETE /api/product-categories/[id]", handleDELETE);
+
+async function handlePATCH(request: NextRequest, { params }: Params) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "inventory.view");
@@ -38,7 +42,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: Params) {
+async function handleDELETE(request: NextRequest, { params }: Params) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "inventory.view");

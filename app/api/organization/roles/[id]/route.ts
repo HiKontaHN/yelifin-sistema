@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/organization/roles/[id]/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -6,7 +7,10 @@ import { MODULES, MODULE_SUBITEMS } from "@/lib/permissions";
 
 const sql = neon(process.env.DATABASE_URL!);
 
-export async function PATCH(
+export const PATCH = monitorRoute("PATCH /api/organization/roles/[id]", handlePATCH);
+export const DELETE = monitorRoute("DELETE /api/organization/roles/[id]", handleDELETE);
+
+async function handlePATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -106,7 +110,7 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
+async function handleDELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {

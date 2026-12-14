@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { getClientIP, sharedRateLimit } from "@/lib/rate-limit";
 
 function reply(body: { token: string } | { linkEmail: string } | { error: string }, status: number, retryAfter?: number) {
@@ -20,7 +21,9 @@ async function signInWithFirebase(apiKey: string, operation: "signInWithPassword
   return { response, result: await response.json().catch(() => null) };
 }
 
-export async function POST(request: Request) {
+export const POST = monitorRoute("POST /api/auth/mobile/login", handlePOST);
+
+async function handlePOST(request: Request) {
   const { allowed, retryAfterSec } = await sharedRateLimit(
     `mobile-login:${getClientIP(request)}`,
     5,

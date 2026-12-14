@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/credit-cards/route.ts
 import { NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
@@ -17,7 +18,10 @@ const sql = neon(process.env.DATABASE_URL!);
 
 const CREDIT_CARD_SELECTOR_MODULES: OrgModule[] = ["FINANCES", "INVENTORY"];
 
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/credit-cards", handleGET);
+export const POST = monitorRoute("POST /api/credit-cards", handlePOST);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "finances.credit_cards");
@@ -52,7 +56,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuthAndSubscription(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "finances.credit_cards");

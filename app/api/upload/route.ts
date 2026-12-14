@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 // app/api/upload/route.ts
 import { NextRequest } from "next/server";
 import { adminStorage } from "@/lib/firebase-admin";
@@ -14,7 +15,10 @@ const EXT_MAP: Record<string, string> = {
   "image/gif":  "gif",
 };
 
-export async function POST(request: NextRequest) {
+export const POST = monitorRoute("POST /api/upload", handlePOST);
+export const DELETE = monitorRoute("DELETE /api/upload", handleDELETE);
+
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
 
@@ -60,7 +64,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function DELETE(request: NextRequest) {
+async function handleDELETE(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
 

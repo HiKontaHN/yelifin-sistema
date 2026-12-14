@@ -1,3 +1,4 @@
+import { monitorRoute } from "@/lib/monitoring";
 import { NextRequest, NextResponse } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import {
@@ -14,7 +15,10 @@ const sql = neon(process.env.DATABASE_URL!);
 class OnboardingAlreadyCompletedError extends Error {}
 
 // GET /api/onboarding — verificar si el usuario completó el onboarding
-export async function GET(request: NextRequest) {
+export const GET = monitorRoute("GET /api/onboarding", handleGET);
+export const POST = monitorRoute("POST /api/onboarding", handlePOST);
+
+async function handleGET(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(
     auth.error,
@@ -46,7 +50,7 @@ export async function GET(request: NextRequest) {
 
 // POST /api/onboarding — completar onboarding
 // Body: { currency: string, industry_id?: number, accounts: { name: string, type: string, balance?: number }[] }
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const auth = await verifyAuth(request);
   if (!isAuthSuccess(auth)) return createErrorResponse(
     auth.error,
