@@ -1,7 +1,7 @@
 ﻿// app/(dashboard)/finances/page.tsx
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
@@ -75,36 +75,34 @@ export default function FinancesPage() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  // Restaurados desde la URL — "volver" desde /finances/credit-cards/[id]
-  // (que usa router.back()) trae de vuelta esta misma URL con el
-  // mes/año que se estaban viendo.
-  const [selectedMonth, setSelectedMonth] = useState<number | undefined>(() => {
-    const v = Number(searchParams.get("month"));
-    return v >= 1 && v <= 12 ? v : currentMonth;
-  });
-  const [selectedYear, setSelectedYear] = useState<number | undefined>(() => {
-    const v = Number(searchParams.get("year"));
-    return v > 0 ? v : currentYear;
-  });
+  // La URL conserva el período al volver desde el detalle de una tarjeta.
+  const monthParam = searchParams.get("month");
+  const month = Number(monthParam);
+  const year = Number(searchParams.get("year"));
+  const selectedMonth = monthParam === "all"
+    ? undefined
+    : Number.isInteger(month) && month >= 1 && month <= 12 ? month : currentMonth;
+  const selectedYear = Number.isInteger(year) && year >= 1 && year <= 9998 ? year : currentYear;
   const [transactionOpen, setTransactionOpen] = useState(false);
   const [createAccountOpen, setCreateAccountOpen] = useState(false);
   const [createCardOpen, setCreateCardOpen] = useState(false);
   const [editAccount, setEditAccount] = useState<Account | null>(null);
   const [deleteAccount, setDeleteAccount] = useState<Account | null>(null);
 
-  useEffect(() => {
-    if (!searchParams.has("month")) setSelectedMonth(currentMonth);
-    if (!searchParams.has("year")) setSelectedYear(currentYear);
-  }, [timezone, currentMonth, currentYear, searchParams]);
+  const selectPeriod = (nextMonth: number | undefined, nextYear: number) => {
+    const currentQuery = searchParams.toString();
+    const params = new URLSearchParams(currentQuery);
+    if (nextMonth === undefined) params.set("month", "all");
+    else if (nextMonth !== currentMonth) params.set("month", String(nextMonth));
+    else params.delete("month");
 
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (selectedMonth !== undefined && selectedMonth !== currentMonth) params.set("month", String(selectedMonth));
-    if (selectedYear !== undefined && selectedYear !== currentYear) params.set("year", String(selectedYear));
+    if (nextYear !== currentYear || nextMonth === undefined) params.set("year", String(nextYear));
+    else params.delete("year");
     const qs = params.toString();
-    replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [selectedMonth, selectedYear, currentMonth, currentYear, pathname, replace]);
+    if (qs !== currentQuery) replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
 
+  const isCurrentMonth = selectedMonth === currentMonth && selectedYear === currentYear;
   const {
     summary,
     periods,
@@ -112,7 +110,7 @@ export default function FinancesPage() {
     creditCards,
     isLoading,
     mutate,
-  } = useFinancesView({
+  } = useFinancesView(isCurrentMonth ? undefined : {
     month: selectedMonth,
     year: selectedYear,
   });
@@ -120,7 +118,7 @@ export default function FinancesPage() {
   const { canManageCreditCards } = useFeatures();
   const { can_edit: canEdit, can_delete: canDelete } = useModulePermissions("FINANCES");
 
-  const availableYears = [...new Set(periods.map((p) => p.year))].sort((a, b) => b - a);
+  const availableYears = [...new Set([currentYear, selectedYear, ...periods.map((p) => p.year)])].sort((a, b) => b - a);
   const monthsForYear = (y: number) => {
     const periodsMonths = periods.filter((p) => p.year === y).map((p) => p.month);
 
@@ -134,11 +132,15 @@ export default function FinancesPage() {
 
   const totalBalance = (summary?.accounts ?? []).reduce((acc, a) => acc + Number(a.balance), 0);
 
-  const periodLabel = selectedYear && selectedMonth
+  const availableMonths = monthsForYear(selectedYear);
+  if (selectedMonth !== undefined && !availableMonths.includes(selectedMonth)) {
+    availableMonths.push(selectedMonth);
+    availableMonths.sort((a, b) => b - a);
+  }
+
+  const periodLabel = selectedMonth !== undefined
     ? `${MONTH_NAMES[selectedMonth]} ${selectedYear}`
-    : selectedYear
-      ? `Año ${selectedYear}`
-      : `${MONTH_NAMES[currentMonth]} ${currentYear}`;
+    : `Año ${selectedYear}`;
 
   const cashFlow = (summary?.cash_flow ?? []).map((d) => ({
     date: formatCalendarDate(d.date, { day: "numeric", month: "short" }),
@@ -167,30 +169,28 @@ export default function FinancesPage() {
             <div className="grid grid-cols-2 gap-2">
               <Select
                 value={selectedMonth ? String(selectedMonth) : "all"}
-                onValueChange={(v) => setSelectedMonth(v === "all" ? undefined : Number(v))}
+                onValueChange={(v) => selectPeriod(v === "all" ? undefined : Number(v), selectedYear)}
               >
                 <SelectTrigger className="w-full"><SelectValue placeholder="Mes" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Todo el año</SelectItem>
-                  {(selectedYear ? monthsForYear(selectedYear) : monthsForYear(currentYear)).map((m) => (
+                  {availableMonths.map((m) => (
                     <SelectItem key={m} value={String(m)}>{MONTH_NAMES[m]}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               <Select
-                value={selectedYear ? String(selectedYear) : String(currentYear)}
+                value={String(selectedYear)}
                 onValueChange={(v) => {
                   const y = Number(v);
-                  setSelectedYear(y);
-                  const months = periods.filter((p) => p.year === y).map((p) => p.month);
-                  if (selectedMonth && !months.includes(selectedMonth)) setSelectedMonth(undefined);
+                  const nextMonth = selectedMonth !== undefined && monthsForYear(y).includes(selectedMonth)
+                    ? selectedMonth
+                    : undefined;
+                  selectPeriod(nextMonth, y);
                 }}
               >
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {availableYears.length === 0 && (
-                    <SelectItem value={String(currentYear)}>{currentYear}</SelectItem>
-                  )}
                   {availableYears.map((y) => (
                     <SelectItem key={y} value={String(y)}>{y}</SelectItem>
                   ))}

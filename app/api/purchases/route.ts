@@ -331,6 +331,7 @@ export async function GET(request: NextRequest) {
       SELECT
         pb.id,
         pb.public_id,
+        pb.import_batch_id,
         pb.account_id,
         a.name   AS account_name,
         pb.shipping_account_id,

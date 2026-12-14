@@ -29,11 +29,12 @@ const INSTRUCTIONS: string[][] = [
   ["costo_unitario", "Requerido si hay cantidad. COSTO FINAL por unidad en Lempiras, con envío/importación incluidos — el sistema no convierte moneda ni reparte envío aquí. Compras en USD o con envío: usar el módulo de Compras."],
   ["fecha", "Opcional (dd/mm/aaaa). Fecha de compra/ingreso del lote — ordena el consumo FIFO. Vacía = hoy."],
   ["estado", "listo = inventario en mano, disponible para venta. pendiente = aún no llega; se crea una compra pendiente que confirmás al recibir la mercancía."],
-  ["cuenta", "Opcional. La cuenta o tarjeta con la que compraste ESE lote (seleccionar del listado). Con cuenta se registra la compra y se debita el saldo AL IMPORTAR, también en pendientes. Sin cuenta = inventario inicial, no toca finanzas."],
+  ["cuenta", "Opcional. Si elegís una cuenta o tarjeta, se debita al importar, también en pendientes. Todas las filas con cantidad quedan vinculadas a la importación. Dejá la cuenta vacía para registrar inventario sin débito."],
   [],
   ["Importante:"],
   ["• Productos con variantes: usar el SKU de la variante, no el del producto."],
-  ["• No incluyas como 'listo' unidades que ya están en una compra pendiente: se duplicarían al confirmarla."],
+  ["• Podés usar el mismo SKU en una fila lista y otra pendiente. Si es un producto nuevo, basta con indicar nombre y precio en una de las dos."],
+  ["• Si las unidades ya están en una compra pendiente, confirmá la llegada en esa compra para evitar duplicarlas. Si son de una compra nueva, podés importarlas."],
   [`• Máximo ${MAX_IMPORT_ROWS} filas por archivo.`],
 ];
 

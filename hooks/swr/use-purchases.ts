@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 
 const KEY = '/api/purchases';
+const PENDING_KEY = `${KEY}?status=PENDING&with_items=true`;
 
 export type PurchaseItem = {
   product_id: number;
@@ -37,6 +38,7 @@ export type CreatePurchaseInput = {
 export type Purchase = {
   id: number;
   public_id: string;
+  import_batch_id?: string | null;
   account_id: number | null;
   account_name: string | null;
   shipping_account_id: number | null;
@@ -151,7 +153,7 @@ export function usePendingPurchases() {
   const { firebaseUser } = useAuth();
   const authFetch = useAuthFetch();
   const { data, error, isLoading, mutate } = useSWR(
-    firebaseUser ? `${KEY}?status=PENDING&with_items=true` : null,
+    firebaseUser ? PENDING_KEY : null,
     (url: string) => authFetch(url),
     {
       revalidateOnFocus: false,
@@ -167,6 +169,12 @@ export function usePendingPurchases() {
   };
 }
 
+export function useRefreshPendingPurchases() {
+  const authFetch = useAuthFetch();
+  const { mutate } = useSWRConfig();
+  return () => mutate(PENDING_KEY, () => authFetch(PENDING_KEY), { revalidate: false, throwOnError: false });
+}
+
 export function useCancelPurchase() {
   const authFetch = useAuthFetch();
   const [isCancelling, setIsCancelling] = useState(false);
@@ -179,6 +187,42 @@ export function useCancelPurchase() {
     }
   };
   return { cancelPurchase, isCancelling };
+}
+
+type ManagePurchaseImportGroupInput = {
+  action: 'confirm' | 'delete';
+  rows: { id: number; shipping?: number }[];
+  shipping_account_id?: number;
+  shipping_credit_card_id?: number;
+};
+
+export function useManagePurchaseImportGroup() {
+  const authFetch = useAuthFetch();
+  const { mutate } = useSWRConfig();
+  const [isWorking, setIsWorking] = useState(false);
+  const manageImportGroup = async (batchId: string, input: ManagePurchaseImportGroupInput) => {
+    setIsWorking(true);
+    try {
+      const result = await authFetch(`${KEY}/import-groups/${batchId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      });
+      void mutate(
+        (key) => typeof key === 'string' && (
+          key.startsWith('/api/transactions') ||
+          key.startsWith('/api/finances') ||
+          key.startsWith('/api/credit-card-transactions') ||
+          key.startsWith('/api/credit-cards/')
+        ),
+        undefined,
+        { revalidate: true, throwOnError: false },
+      );
+      return result;
+    } finally {
+      setIsWorking(false);
+    }
+  };
+  return { manageImportGroup, isWorking };
 }
 
 export function usePurchase(id: number | null, options?: { edit?: boolean }) {

@@ -2,6 +2,7 @@
 "use client";
 
 import { AlertTriangle, CheckCircle2, Clock, X } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 
 type ConfirmDialogVariant = "default" | "danger" | "warning";
 
@@ -11,6 +12,7 @@ type ConfirmDialogProps = {
   description?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  loadingLabel?: string;
   variant?: ConfirmDialogVariant;
   isLoading?: boolean;
   onConfirm: () => void;
@@ -23,6 +25,7 @@ export function ConfirmDialog({
   description,
   confirmLabel = "Confirmar",
   cancelLabel = "Cancelar",
+  loadingLabel = "Procesando...",
   variant = "default",
   isLoading = false,
   onConfirm,
@@ -111,19 +114,22 @@ export function ConfirmDialog({
           )}
         </div>
 
+        <p role="status" className="sr-only">{isLoading ? loadingLabel : ""}</p>
         <div className="flex flex-col gap-2 px-6 pb-6">
           <button
             type="button"
             onClick={onConfirm}
             disabled={isLoading}
+            aria-busy={isLoading}
             className={`
-              w-full rounded-xl py-2.5 text-sm font-semibold
+              inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold
               transition-colors cursor-pointer
               disabled:pointer-events-none disabled:opacity-60
               ${confirmStyles}
             `}
           >
-            {isLoading ? "Procesando..." : confirmLabel}
+            {isLoading && <Spinner aria-hidden="true" className="shrink-0 motion-reduce:animate-none" />}
+            {isLoading ? loadingLabel : confirmLabel}
           </button>
 
           <button

@@ -541,6 +541,7 @@ export default function InventoryPage() {
   const { push, replace } = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const currentQuery = searchParams.toString();
 
   // Estado de filtros restaurado desde la URL — así, al volver del detalle
   // de un producto (que usa router.back()), el historial del navegador
@@ -550,7 +551,8 @@ export default function InventoryPage() {
   // Filtro por bodega: "all" = todas. Solo se muestra si hay 2+ bodegas activas.
   // "" = sin eleccion del usuario -> se usa la bodega principal (is_default).
   const [warehouseFilter, setWarehouseFilter] = useState(() => searchParams.get("bodega") ?? "");
-  const { activeWarehouses, defaultWarehouse } = useWarehouses();
+  const { activeWarehouses, defaultWarehouse, isLoading: loadingWarehouses } = useWarehouses();
+  const waitingForWarehouse = loadingWarehouses && warehouseFilter !== "all";
   const showWarehouseFilter = activeWarehouses.length > 1;
   const defaultWarehouseKey = defaultWarehouse ? String(defaultWarehouse.id) : "all";
   const effectiveWarehouseFilter = warehouseFilter || defaultWarehouseKey;
@@ -578,22 +580,24 @@ export default function InventoryPage() {
   // historial) — es lo que permite que "volver" desde /inventory/[id]
   // restaure búsqueda, filtro de stock y página.
   useEffect(() => {
+    if (loadingWarehouses) return;
     const params = new URLSearchParams();
     if (debouncedSearch) params.set("q", debouncedSearch);
     if (stockFilter !== "in_stock") params.set("stock", stockFilter);
     if (warehouseFilter && warehouseFilter !== defaultWarehouseKey) params.set("bodega", warehouseFilter);
     if (page > 1) params.set("page", String(page));
     const qs = params.toString();
-    replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [debouncedSearch, stockFilter, warehouseFilter, defaultWarehouseKey, page, pathname, replace]);
+    if (qs !== currentQuery) replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [debouncedSearch, stockFilter, warehouseFilter, defaultWarehouseKey, page, pathname, currentQuery, loadingWarehouses, replace]);
 
-  const { inventory, stats, total, isLoading: loadingInventory, mutate: mutateInventory } = useInventory({
+  const { inventory, stats, total, isLoading: loadingInventoryData, mutate: mutateInventory } = useInventory({
     search: debouncedSearch || undefined,
     stock: stockFilter !== "all" ? stockFilter : undefined,  // "all" omits the param so API returns everything
     page,
     limit: pageSize,
     warehouse: selectedWarehouseId,
-  });
+  }, { enabled: !waitingForWarehouse });
+  const loadingInventory = waitingForWarehouse || loadingInventoryData;
   const { products, mutate: mutateProducts } = useProducts();
   const { deleteVariant, isDeleting: isDeletingVariant } = useDeleteVariant();
 

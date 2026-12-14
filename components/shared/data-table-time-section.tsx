@@ -41,6 +41,7 @@ export interface DataTableTimeSectionProps<T> {
   /** Omit to render one continuous table. Group order follows the supplied data. */
   getGroupKey?: (row: T) => string;
   renderGroupHeader?: (key: string, rows: readonly T[]) => ReactNode;
+  getGroupHeaderClassName?: (key: string) => string | undefined;
   pagination?: DataTableTimeSectionPagination;
   recordLabel?: string;
   isLoading?: boolean;
@@ -128,7 +129,7 @@ function PageNavigation({
  * Fetching, filtering, sorting, permissions and date/timezone rules stay with the caller.
  */
 export function DataTableTimeSection<T>({
-  columns, data, getRowKey, getGroupKey, renderGroupHeader, pagination,
+  columns, data, getRowKey, getGroupKey, renderGroupHeader, getGroupHeaderClassName, pagination,
   recordLabel = "registros", isLoading = false, emptyState = "No hay registros para mostrar",
   onRowClick, isRowClickable, renderExpandedRows, rowClassName, stickyHeader = true,
   stickyOffset = "var(--data-table-sticky-offset, 0px)", minWidth,
@@ -215,8 +216,8 @@ export function DataTableTimeSection<T>({
   );
 
   const groupHeading = (key: string, rows: readonly T[]) => (
-    <div className="flex min-h-9 items-center rounded-xl border border-border/70 bg-accent px-3 py-2 text-left text-xs font-medium text-muted-foreground sm:px-4 sm:text-sm">
-      <span>{renderGroupHeader ? renderGroupHeader(key, rows) : key}</span>
+    <div className={cn("flex min-h-9 items-center rounded-xl border border-border/70 bg-accent px-3 py-2 text-left text-xs font-medium text-muted-foreground sm:px-4 sm:text-sm", getGroupHeaderClassName?.(key))}>
+      <div className="min-w-0 flex-1">{renderGroupHeader ? renderGroupHeader(key, rows) : key}</div>
     </div>
   );
 
@@ -321,7 +322,7 @@ export function DataTableTimeSection<T>({
                       <TableRow className="border-0 hover:bg-transparent">
                         <TableCell
                           colSpan={columns.length}
-                          className="border-y border-border/70 bg-accent px-3 py-2 text-left font-medium text-muted-foreground sm:px-4"
+                          className={cn("border-y border-border/70 bg-accent px-3 py-2 text-left font-medium text-muted-foreground sm:px-4", getGroupHeaderClassName?.(group.key))}
                         >
                           {renderGroupHeader ? renderGroupHeader(group.key, group.rows) : group.key}
                         </TableCell>

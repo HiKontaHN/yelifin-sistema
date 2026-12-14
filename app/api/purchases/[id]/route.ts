@@ -222,6 +222,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
           const currency = String(purchase.currency ?? "HNL").toUpperCase();
           const rate = currency === "USD" ? Number(purchase.exchange_rate) : 1;
           const shipping = Number(purchase.shipping);
+          const hasSeparateShipping = shipping > 0 && (purchase.shipping_account_id || purchase.import_batch_id);
           const recalculated = recalculatePurchaseItems({
             items: items as any[],
             targetItemId: itemId,
@@ -298,7 +299,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
             FOR UPDATE
           `;
           if (purchaseTx) {
-            const desiredAmount = purchase.shipping_account_id && shipping > 0
+            const desiredAmount = hasSeparateShipping
               ? productsLocal
               : totalLocal;
             const oldAmount = Number(purchaseTx.amount);
@@ -320,6 +321,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
             SET effective_date = ${nextPurchaseDate}, occurred_at = ${nextPurchasedAt}, updated_by = ${userId}
             WHERE org_id = ${orgId} AND reference_type = 'PURCHASE_SHIPPING'
               AND reference_id = ${purchaseId}
+              AND description IS DISTINCT FROM 'Pago de envío del lote'
           `;
 
           // Si se pagó con tarjeta, el saldo vive en la moneda original.
@@ -351,7 +353,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
             await tx`
               UPDATE credit_card_transactions
               SET amount = ${totalInCurrency},
-                  amount_local = ${purchase.shipping_account_id && shipping > 0 ? productsLocal : totalLocal},
+                  amount_local = ${hasSeparateShipping ? productsLocal : totalLocal},
                   effective_date = ${nextPurchaseDate}, occurred_at = ${nextPurchasedAt}, updated_by = ${userId}
               WHERE id = ${cardTx.id} AND org_id = ${orgId}
             `;

@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   ArrowLeft, PackageCheck, XCircle, Package,
-  Wallet, CalendarDays, Truck, Boxes,
+  Wallet, CalendarDays, Truck, Layers,
 } from "lucide-react";
 
 import { usePendingPurchases, PurchaseWithItems, Purchase } from "@/hooks/swr/use-purchases";
@@ -20,6 +21,7 @@ import { useCurrency }   from "@/hooks/swr/use-currency";
 import { useModulePermissions } from "@/hooks/use-module-permissions";
 import { ConfirmPurchaseArrivalDialog } from "@/components/products/confirm-purchase-arrival-dialog";
 import { CancelPurchaseDialog } from "@/components/products/cancel-purchase-dialog";
+import { ManagePurchaseImportGroupDialog } from "@/components/products/manage-purchase-import-group-dialog";
 import { SummaryStats } from "@/components/shared/summary-stats";
 import { SearchBar } from "@/components/shared/search-bar";
 import { DataTableTimeSection, type DataTableTimeSectionColumn } from "@/components/shared/data-table-time-section";
@@ -34,10 +36,13 @@ export default function PendingPurchasesPage() {
   const { accounts, mutate: mutateAccounts } = useAccounts();
   const { creditCards, mutate: mutateCreditCards } = useCreditCards();
   const { format } = useCurrency();
-  const { show_costs: showCosts, can_edit: canEdit, can_delete: canDelete } = useModulePermissions("INVENTORY");
+  const { show_costs: showCosts, can_edit: canEdit, can_delete: canDelete } = useModulePermissions("INVENTORY", "INCOMING");
+  const canConfirm = canEdit && showCosts;
 
   const [selected, setSelected] = useState<PurchaseWithItems | null>(null);
   const [toCancel, setToCancel] = useState<Purchase | null>(null);
+  const [managedBatch, setManagedBatch] = useState<string | null>(null);
+  const [view, setView] = useState<"date" | "batch">("date");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
@@ -59,7 +64,30 @@ export default function PendingPurchasesPage() {
 
   useEffect(() => { setPage(1); }, [search]);
 
-  const pagePurchases = filteredPurchases.slice((page - 1) * pageSize, page * pageSize);
+  const purchasesByBatch = useMemo(() => {
+    const grouped = new Map<string, PurchaseWithItems[]>();
+    for (const purchase of purchases) {
+      if (!purchase.import_batch_id) continue;
+      const rows = grouped.get(purchase.import_batch_id);
+      if (rows) rows.push(purchase);
+      else grouped.set(purchase.import_batch_id, [purchase]);
+    }
+    return grouped;
+  }, [purchases]);
+
+  const pageEntries = useMemo(() => {
+    if (view === "date") return filteredPurchases.map((purchase) => [purchase]);
+    const grouped = new Map<string, PurchaseWithItems[]>();
+    for (const purchase of filteredPurchases) {
+      const key = purchase.import_batch_id ? `batch:${purchase.import_batch_id}` : `purchase:${purchase.id}`;
+      const rows = grouped.get(key);
+      if (rows) rows.push(purchase);
+      else grouped.set(key, [purchase]);
+    }
+    return [...grouped.values()];
+  }, [filteredPurchases, view]);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(pageEntries.length / pageSize)));
+  const pagePurchases = pageEntries.slice((currentPage - 1) * pageSize, currentPage * pageSize).flat();
 
   const columns: DataTableTimeSectionColumn<PurchaseWithItems>[] = [
     {
@@ -131,7 +159,28 @@ export default function PendingPurchasesPage() {
       ),
     }] : []),
   ];
-  const renderPurchaseDate = (_key: string, rows: readonly PurchaseWithItems[]) => {
+  const renderGroupHeader = (_key: string, rows: readonly PurchaseWithItems[]) => {
+    const batchId = view === "batch" ? rows[0].import_batch_id : null;
+    if (batchId) {
+      const count = purchasesByBatch.get(batchId)?.length ?? rows.length;
+      return (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Lote de importación <span className="font-mono">#{batchId.slice(0, 8).toUpperCase()}</span>
+            <span className="ml-2 font-normal">· {count} pendiente{count !== 1 ? "s" : ""}</span>
+          </span>
+          {(canConfirm || canDelete) && (
+            <Button
+              type="button" size="sm" variant="outline"
+              className="border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-200 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200 dark:hover:bg-amber-900"
+              onClick={() => setManagedBatch(batchId)}
+            >
+              Administrar lote
+            </Button>
+          )}
+        </div>
+      );
+    }
     const value = formatCalendarDate(rows[0].purchase_date ?? rows[0].purchased_at, {
       weekday: "long", day: "2-digit", month: "long", year: "numeric",
     });
@@ -143,11 +192,10 @@ export default function PendingPurchasesPage() {
       acc.totalMoney += Number(p.total ?? 0);
       p.items.forEach((item) => {
         acc.productKeys.add(`${item.product_id}-${item.variant_name ?? ""}`);
-        acc.totalUnits += Number(item.quantity);
       });
       return acc;
     },
-    { totalMoney: 0, totalUnits: 0, productKeys: new Set<string>() }
+    { totalMoney: 0, productKeys: new Set<string>() }
   );
 
   return (
@@ -183,7 +231,6 @@ export default function PendingPurchasesPage() {
           isLoading={isLoading}
           items={[
             { label: "Productos pendientes", icon: Package, value: stats.productKeys.size },
-            { label: "Unidades totales", icon: Boxes, value: stats.totalUnits.toLocaleString("es-HN") },
             ...(showCosts ? [{ label: "Inversión", icon: Wallet, value: format(stats.totalMoney) }] : []),
           ]}
         />
@@ -204,11 +251,26 @@ export default function PendingPurchasesPage() {
 
       {/* Buscador */}
       {!isLoading && purchases.length > 0 && (
-        <SearchBar
-          value={search}
-          onChange={setSearch}
-          placeholder="Buscar por nombre de producto..."
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-52 flex-1">
+            <SearchBar value={search} onChange={setSearch} placeholder="Buscar por nombre de producto..." />
+          </div>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={view}
+            aria-label="Agrupar compras pendientes"
+            onValueChange={(value) => {
+              if (value === "date" || value === "batch") {
+                setView(value);
+                setPage(1);
+              }
+            }}
+          >
+            <ToggleGroupItem value="date"><CalendarDays aria-hidden="true" />Por fecha</ToggleGroupItem>
+            <ToggleGroupItem value="batch"><Layers aria-hidden="true" />Por lote</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
       )}
 
       {/* Sin resultados de búsqueda */}
@@ -227,8 +289,13 @@ export default function PendingPurchasesPage() {
             columns={columns}
             data={pagePurchases}
             getRowKey={(purchase) => purchase.id}
-            getGroupKey={(purchase) => purchase.purchase_date ?? purchase.purchased_at.slice(0, 10)}
-            renderGroupHeader={renderPurchaseDate}
+            getGroupKey={(purchase) => view === "batch" && purchase.import_batch_id
+              ? `batch:${purchase.import_batch_id}`
+              : `date:${purchase.purchase_date ?? purchase.purchased_at.slice(0, 10)}`}
+            renderGroupHeader={renderGroupHeader}
+            getGroupHeaderClassName={(key) => key.startsWith("batch:")
+              ? "border-amber-200 bg-amber-100 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+              : undefined}
             renderMobileRow={(purchase) => (
               <PurchaseCard
                 key={purchase.id}
@@ -243,18 +310,32 @@ export default function PendingPurchasesPage() {
             )}
             rowClassName="bg-amber-50/20 dark:bg-amber-950/5"
             isLoading={isLoading}
-            recordLabel={filteredPurchases.length === 1 ? "compra" : "compras"}
+            recordLabel={view === "batch" && purchasesByBatch.size ? "compras o lotes" : filteredPurchases.length === 1 ? "compra" : "compras"}
             ariaLabel="Compras pendientes de llegada"
             minWidth={showCosts ? 800 : 640}
             showFooterPagination={false}
             pagination={{
-              page,
+              page: currentPage,
               pageSize,
-              total: filteredPurchases.length,
+              total: pageEntries.length,
               onPageChange: setPage,
               onPageSizeChange: (size) => { setPage(1); setPageSize(size); },
             }}
           />
+      )}
+
+      {managedBatch && (
+        <ManagePurchaseImportGroupDialog
+          key={managedBatch}
+          batchId={managedBatch}
+          purchases={purchasesByBatch.get(managedBatch) ?? []}
+          accounts={accounts}
+          creditCards={creditCards}
+          canConfirm={canConfirm}
+          canDelete={canDelete}
+          onClose={() => setManagedBatch(null)}
+          onSuccess={handleSuccess}
+        />
       )}
 
       {/* Dialog de confirmación */}

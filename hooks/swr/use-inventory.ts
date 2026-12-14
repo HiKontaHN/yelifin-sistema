@@ -76,7 +76,7 @@ function useAuthFetch() {
   };
 }
 
-export function useInventory(filters?: InventoryFilters) {
+export function useInventory(filters?: InventoryFilters, { enabled = true } = {}) {
   const { firebaseUser } = useAuth();
   const authFetch = useAuthFetch();
 
@@ -90,7 +90,7 @@ export function useInventory(filters?: InventoryFilters) {
   const url = `${KEY}?${params.toString()}`;
 
   const { data, error, isLoading, mutate } = useSWR<InventoryResponse>(
-    firebaseUser ? url : null,
+    firebaseUser && enabled ? url : null,
     (u: string) => authFetch(u),
     { dedupingInterval: 5 * 60_000 }
   );

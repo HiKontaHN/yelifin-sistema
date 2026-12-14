@@ -26,12 +26,14 @@ import { cn } from "@/lib/utils";
 
 import { useAuth } from "@/hooks/use-auth";
 import { useCurrency } from "@/hooks/swr/use-currency";
+import { useRefreshPendingPurchases } from "@/hooks/swr/use-purchases";
 import { useWarehouses } from "@/hooks/swr/use-warehouses";
 import type { Product } from "@/types";
 import type { Account } from "@/hooks/swr/use-accounts";
 import type { CreditCard } from "@/hooks/swr/use-credit-cards";
 import { downloadImportTemplate, type TemplateProductRow } from "@/lib/export-template";
 import { MAX_IMPORT_ROWS, IMPORT_EXECUTE_CHUNK_SIZE } from "@/lib/import-labels";
+import { IMPORT_PROGRESS_CONTENT_TYPE, readImportProgress, type ImportRowResult as RowResult } from "@/lib/import-progress";
 
 // ── Tipos de la respuesta del endpoint ─────────────────────────────────
 
@@ -59,16 +61,6 @@ type ImportSummary = {
   financial: { kind: string; id: number; name: string; total: number }[];
 };
 
-type RowResult = {
-  rowNumber: number;
-  sku: string | null;
-  productName: string | null;
-  action: string;
-  status: "ok" | "failed";
-  error?: string;
-  purchaseId?: number;
-};
-
 const ACTION_BADGES: Record<string, { label: string; className: string }> = {
   crear:             { label: "Crear producto",  className: "bg-blue-100 text-blue-700 border-blue-200" },
   crear_con_stock:   { label: "Crear + stock",   className: "bg-green-100 text-green-700 border-green-200" },
@@ -80,6 +72,11 @@ const ACTION_BADGES: Record<string, { label: string; className: string }> = {
 };
 
 const PREVIEW_PAGE_SIZE = 50;
+
+function isNewPendingPurchase(row: RowResult) {
+  return row.status === "ok" && row.purchaseId != null
+    && (row.action === "crear_pendiente" || row.action === "agregar_pendiente");
+}
 
 type Step = "template" | "upload" | "preview" | "report";
 
@@ -98,6 +95,7 @@ export function ImportExcelModal({
   const { firebaseUser } = useAuth();
   const { format } = useCurrency();
   const { activeWarehouses, defaultWarehouse } = useWarehouses();
+  const refreshPendingPurchases = useRefreshPendingPurchases();
 
   const [step, setStep] = useState<Step>("template");
   const [showSelector, setShowSelector] = useState(false);
@@ -110,6 +108,7 @@ export function ImportExcelModal({
   const [results, setResults] = useState<RowResult[]>([]);
   const [previewPage, setPreviewPage] = useState(1);
   const [isWorking, setIsWorking] = useState(false);
+  const [processedRows, setProcessedRows] = useState(0);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -188,7 +187,7 @@ export function ImportExcelModal({
   // ── Subida + dry run ──────────────────────────────────────────────────
   const postImport = async (
     selectedFile: File,
-    opts: { dryRun?: boolean; offset?: number; limit?: number; importBatchId?: string } = {}
+    opts: { dryRun?: boolean; offset?: number; limit?: number; importBatchId?: string; stream?: boolean } = {}
   ) => {
     if (!firebaseUser) throw new Error("No autenticado");
     const formData = new FormData();
@@ -199,18 +198,21 @@ export function ImportExcelModal({
     if (opts.offset !== undefined) params.set("offset", String(opts.offset));
     if (opts.limit !== undefined) params.set("limit", String(opts.limit));
     if (opts.importBatchId) params.set("import_batch_id", opts.importBatchId);
+    if (opts.stream) params.set("stream", "true");
     const qs = params.toString();
     const res = await fetch(`/api/inventory/import${qs ? `?${qs}` : ""}`, {
       method: "POST",
       body: formData,
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(
-      opts.dryRun && res.status >= 500
-        ? "El servidor no pudo completar el análisis. Puede haber un problema de conexión con la base de datos. No se importó ninguna fila; intentá nuevamente."
-        : json.error || "Error al procesar el archivo"
-    );
-    return json;
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      throw new Error(
+        opts.dryRun && res.status >= 500
+          ? "El servidor no pudo completar el análisis. Puede haber un problema de conexión con la base de datos. No se importó ninguna fila; intentá nuevamente."
+          : json.error || "Error al procesar el archivo"
+      );
+    }
+    return res;
   };
 
   const handleFile = async (selectedFile: File) => {
@@ -218,7 +220,8 @@ export function ImportExcelModal({
     setAnalysisError(null);
     setIsWorking(true);
     try {
-      const json = await postImport(selectedFile, { dryRun: true });
+      const response = await postImport(selectedFile, { dryRun: true });
+      const json = await response.json();
       setFile(selectedFile);
       setPreviewRows(json.data.rows);
       setSummary(json.data.summary);
@@ -238,19 +241,35 @@ export function ImportExcelModal({
   const handleImport = async () => {
     if (!file) return;
     setImportError(null);
+    setProcessedRows(0);
     setIsWorking(true);
     const total = previewRows.length;
     const showProgress = total > IMPORT_EXECUTE_CHUNK_SIZE;
     const toastId = showProgress ? toast.loading(`Importando 0/${total} filas...`) : undefined;
+    const allResults: RowResult[] = [];
+    const recordRows = (rows: RowResult[]) => {
+      allResults.push(...rows);
+      setProcessedRows(allResults.length);
+    };
+    let receivedStream = false;
     try {
-      const allResults: RowResult[] = [];
       const importBatchId = crypto.randomUUID();
-      let offset = 0;
-      while (offset < total) {
-        const json = await postImport(file, { offset, limit: IMPORT_EXECUTE_CHUNK_SIZE, importBatchId });
-        allResults.push(...json.data.results);
-        offset += IMPORT_EXECUTE_CHUNK_SIZE;
-        if (toastId) toast.loading(`Importando ${Math.min(offset, total)}/${total} filas...`, { id: toastId });
+      let offset: number | null = 0;
+      while (offset !== null) {
+        const response = await postImport(file, { offset, limit: IMPORT_EXECUTE_CHUNK_SIZE, importBatchId, stream: true });
+        const previousOffset = offset;
+        if (response.headers.get("Content-Type")?.includes(IMPORT_PROGRESS_CONTENT_TYPE)) {
+          receivedStream = true;
+          offset = await readImportProgress(response.body, (result) => recordRows([result]));
+        } else {
+          const { data } = await response.json();
+          recordRows(data.results);
+          offset = data.nextOffset;
+        }
+        if (offset !== null && (!Number.isInteger(offset) || offset <= previousOffset)) {
+          throw new Error("El servidor devolvió un avance de importación inválido.");
+        }
+        if (toastId) toast.loading(`Importando ${allResults.length}/${total} filas...`, { id: toastId });
       }
       if (toastId) toast.dismiss(toastId);
       setResults(allResults);
@@ -262,7 +281,13 @@ export function ImportExcelModal({
       setImportError(error.message);
       toast.error(error.message);
       setConfirmOpen(false);
+      if (receivedStream || allResults.length > 0) {
+        setResults(allResults);
+        setStep("report");
+        onSuccess();
+      }
     } finally {
+      if (allResults.some(isNewPendingPurchase)) void refreshPendingPurchases();
       setIsWorking(false);
     }
   };
@@ -287,7 +312,8 @@ export function ImportExcelModal({
   const actionableRows = previewRows.filter((r) => r.action !== "error" && r.action !== "omitir").length;
   const totalToDebit = summary?.financial.reduce((acc, f) => acc + f.total, 0) ?? 0;
   const failedResults = results.filter((r) => r.status === "failed");
-  const pendingCreated = results.some((r) => r.purchaseId && (r.action === "crear_pendiente" || r.action === "agregar_pendiente"));
+  const hasImportIssues = Boolean(importError) || failedResults.length > 0;
+  const pendingCreated = results.some(isNewPendingPurchase);
 
   const pagedPreview = previewRows.slice(
     (previewPage - 1) * PREVIEW_PAGE_SIZE,
@@ -577,15 +603,17 @@ export function ImportExcelModal({
             <div className="space-y-3">
               <div className={cn(
                 "flex items-center gap-3 rounded-xl border p-4",
-                failedResults.length === 0
-                  ? "border-green-200 bg-green-50/60 dark:bg-green-950/20 dark:border-green-900/40"
-                  : "border-amber-200 bg-amber-50/60 dark:bg-amber-950/20 dark:border-amber-800/40"
+                hasImportIssues
+                  ? "border-amber-200 bg-amber-50/60 dark:bg-amber-950/20 dark:border-amber-800/40"
+                  : "border-green-200 bg-green-50/60 dark:bg-green-950/20 dark:border-green-900/40"
               )}>
-                {failedResults.length === 0
-                  ? <CheckCircle2 className="size-5 text-green-600 shrink-0" />
-                  : <AlertTriangle className="size-5 text-amber-600 shrink-0" />}
+                {hasImportIssues
+                  ? <AlertTriangle className="size-5 text-amber-600 shrink-0" />
+                  : <CheckCircle2 className="size-5 text-green-600 shrink-0" />}
                 <p className="text-sm font-medium">
-                  {failedResults.length === 0
+                  {importError
+                    ? `Importación interrumpida. Se recibió el resultado de ${results.length} de ${previewRows.length} filas. ${importError}`
+                    : failedResults.length === 0
                     ? "Importación completada"
                     : `Importación completada — ${failedResults.length} fila${failedResults.length !== 1 ? "s" : ""} fallida${failedResults.length !== 1 ? "s" : ""}. Corregí solo esas filas en tu archivo y volvé a subirlas.`}
                 </p>
@@ -644,6 +672,7 @@ export function ImportExcelModal({
             : "Se crearán los productos y lotes del archivo. Esta acción no toca tus cuentas."
         }
         confirmLabel="Importar"
+        loadingLabel={`Procesando… ${processedRows} de ${previewRows.length} filas`}
         variant={totalToDebit > 0 ? "warning" : "default"}
         isLoading={isWorking}
         onConfirm={handleImport}

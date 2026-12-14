@@ -45,11 +45,19 @@ export type ImportAction =
 
 export type ResolvedAccount = { kind: AccountKind; id: number; name: string };
 
+type NewImportProduct = {
+  sku: string | null;
+  name: string;
+  description: string | null;
+  price: number;
+};
+
 export type ResolvedRow = ImportRow & {
   action: ImportAction;
   productId: number | null;
   variantId: number | null;
   productName: string | null;
+  newProduct: NewImportProduct | null;
   account: ResolvedAccount | null;
   warnings: string[];
 };
@@ -237,16 +245,16 @@ export function validateRows(rows: ImportRow[]): void {
       row.errors.push("La fila necesita un SKU o un nombre de producto");
   }
 
-  // SKUs duplicados dentro del archivo
-  const bySku = new Map<string, ImportRow[]>();
+  // Un SKU puede tener una fila lista y otra pendiente.
+  const bySkuAndStatus = new Map<string, ImportRow[]>();
   for (const row of rows) {
     if (!row.sku) continue;
-    const key = row.sku.toLowerCase();
-    const list = bySku.get(key) ?? [];
+    const key = `${row.estado}:${row.sku.toLowerCase()}`;
+    const list = bySkuAndStatus.get(key) ?? [];
     list.push(row);
-    bySku.set(key, list);
+    bySkuAndStatus.set(key, list);
   }
-  for (const list of bySku.values()) {
+  for (const list of bySkuAndStatus.values()) {
     if (list.length < 2) continue;
     const fileRows = list.map((r) => r.rowNumber).join(", ");
     for (const row of list)
@@ -363,13 +371,28 @@ export async function resolveRows(
     pendingByTarget.set(key, list);
   }
 
+  // Ambas filas de un SKU nuevo pueden usar los datos de producto de una sola.
+  const newProductsBySku = new Map<string, NewImportProduct>();
+  for (const row of rows) {
+    if (!row.sku || !row.nombre || row.precio === null || row.errors.length > 0) continue;
+    const key = row.sku.toLowerCase();
+    if (!newProductsBySku.has(key)) {
+      newProductsBySku.set(key, {
+        sku: row.sku,
+        name: row.nombre,
+        description: row.descripcion,
+        price: row.precio,
+      });
+    }
+  }
+
   return rows.map((row): ResolvedRow => {
     const errors = [...row.errors];
     const warnings: string[] = [];
     let productId: number | null = null;
     let variantId: number | null = null;
     let productName: string | null = null;
-    let isNew = false;
+    let newProduct: NewImportProduct | null = null;
 
     const skuKey = row.sku?.toLowerCase() ?? null;
     const matchedProduct = skuKey ? productBySku.get(skuKey) : undefined;
@@ -392,10 +415,13 @@ export async function resolveRows(
       productName = `${matchedVariant.product_name} — ${matchedVariant.variant_name}`;
     } else if (row.sku || row.nombre) {
       // Producto nuevo (con SKU explícito o autogenerado)
-      isNew = true;
-      productName = row.nombre;
-      if (!row.nombre) errors.push(`El SKU "${row.sku}" no existe y la fila no trae nombre para crearlo`);
-      if (row.precio === null) errors.push("El precio es requerido para crear un producto");
+      if (skuKey) newProduct = newProductsBySku.get(skuKey) ?? null;
+      if (!newProduct && row.nombre && row.precio !== null) {
+        newProduct = { sku: row.sku, name: row.nombre, description: row.descripcion, price: row.precio };
+      }
+      productName = newProduct?.name ?? row.nombre;
+      if (!productName) errors.push(`El SKU "${row.sku}" no existe y la fila no trae nombre para crearlo`);
+      if (!newProduct && row.precio === null) errors.push("El precio es requerido para crear un producto");
     }
 
     // Cuenta / tarjeta
@@ -412,10 +438,9 @@ export async function resolveRows(
     if (row.cantidad !== null && productId !== null && errors.length === 0) {
       const pending = pendingByTarget.get(pendingKey(productId, variantId)) ?? [];
       for (const p of pending) {
+        const units = p.qty === 1 ? "1 unidad pendiente" : `${p.qty} unidades pendientes`;
         warnings.push(
-          row.estado === "listo"
-            ? `Tiene ${p.qty} unidades pendientes de llegar en la compra #${p.purchaseId} — no las incluyas aquí o se duplicarán al completarla`
-            : `Ya tiene ${p.qty} unidades pendientes en la compra #${p.purchaseId}`
+          `La compra #${p.purchaseId} tiene ${units} de llegada. Solo se duplicarán si esta fila incluye esas mismas unidades. Si la fila corresponde a una compra nueva, podés continuar con la importación.`,
         );
       }
     }
@@ -425,16 +450,16 @@ export async function resolveRows(
     if (errors.length > 0) {
       action = "error";
     } else if (row.cantidad === null) {
-      action = isNew ? "crear" : "omitir";
+      action = newProduct ? "crear" : "omitir";
       if (action === "omitir")
         warnings.push("El producto ya existe y la fila no trae cantidad — no se hace nada");
-    } else if (isNew) {
+    } else if (newProduct) {
       action = row.estado === "pendiente" ? "crear_pendiente" : "crear_con_stock";
     } else {
       action = row.estado === "pendiente" ? "agregar_pendiente" : "agregar_stock";
     }
 
-    return { ...row, errors, warnings, action, productId, variantId, productName, account };
+    return { ...row, errors, warnings, action, productId, variantId, productName, newProduct, account };
   });
 }
 
@@ -442,7 +467,7 @@ export async function resolveRows(
 
 export function summarizeRows(rows: ResolvedRow[]): ImportSummary {
   const financial = new Map<string, ImportSummary["financial"][number]>();
-  let newProducts = 0;
+  const newProducts = new Set<string | number>();
   let readyBatches = 0;
   let pendingPurchases = 0;
   let purchasesWithPayment = 0;
@@ -453,8 +478,8 @@ export function summarizeRows(rows: ResolvedRow[]): ImportSummary {
       errorRows++;
       continue;
     }
-    if (row.action === "crear" || row.action === "crear_con_stock" || row.action === "crear_pendiente")
-      newProducts++;
+    if (row.newProduct)
+      newProducts.add(row.newProduct.sku?.toLowerCase() ?? row.rowNumber);
     if (row.action === "crear_con_stock" || row.action === "agregar_stock") readyBatches++;
     if (row.action === "crear_pendiente" || row.action === "agregar_pendiente") pendingPurchases++;
 
@@ -470,7 +495,7 @@ export function summarizeRows(rows: ResolvedRow[]): ImportSummary {
   return {
     totalRows: rows.length,
     errorRows,
-    newProducts,
+    newProducts: newProducts.size,
     readyBatches,
     pendingPurchases,
     purchasesWithPayment,
