@@ -457,6 +457,10 @@ async function handlePATCH(request: NextRequest, { params }: Params) {
         expected_updated_at_version,
       } = body;
 
+      if (Array.isArray(supplies_used) && !auth.data.subscription.canUseSupplies) {
+        return createErrorResponse("Tu plan no incluye suministros en las ventas", 403, true);
+      }
+
       if (!newItems || !Array.isArray(newItems) || newItems.length === 0)
         return createErrorResponse("Se requiere al menos un producto", 400);
 

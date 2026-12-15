@@ -82,6 +82,7 @@ describeDatabase("dashboard — integración con la base de desarrollo", () => {
         status: "ACTIVE", planSlug: "pro", contractedPlanSlug: "pro",
         graceEndsAt: null, isInGrace: false, isDegraded: false,
         isTrialExpired: false,
+        canUseSupplies: true,
       },
     };
 

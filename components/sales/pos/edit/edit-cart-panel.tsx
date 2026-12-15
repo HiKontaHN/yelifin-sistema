@@ -37,6 +37,7 @@ type Props = {
   taxRate: number;
   taxAmount: number;
   suppliesUsed: SupplyUsed[];
+  showSupplyControls: boolean;
   onQuantity: (id: number, delta: number, variantId?: number | null) => void;
   onRemove: (id: number, variantId?: number | null) => void;
   onPriceChange: (id: number, value: number, variantId?: number | null) => void;
@@ -66,6 +67,7 @@ export function EditCartPanel({
   taxRate,
   taxAmount,
   suppliesUsed,
+  showSupplyControls,
   onQuantity,
   onRemove,
   onPriceChange,
@@ -209,7 +211,7 @@ export function EditCartPanel({
         )}
 
         {/* Suministros usados */}
-        {suppliesUsed.length > 0 && (
+        {showSupplyControls && suppliesUsed.length > 0 && (
           <div className="rounded-xl border border-dashed border-orange-200 bg-orange-50/50 dark:bg-orange-950/20 dark:border-orange-800/40 p-2.5 space-y-1.5">
             <div className="flex items-center gap-1.5">
               <ShoppingBag className="size-3.5 text-orange-500 shrink-0" />
@@ -332,6 +334,7 @@ export function EditCartPanel({
               totalDiscount={totalDiscount}
               taxAmount={taxAmount}
               suppliesUsed={suppliesUsed}
+              showSupplyDetail={showSupplyControls}
             />
           </div>
         )}

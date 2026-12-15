@@ -12,6 +12,7 @@ INSERT INTO system_features (feature_key, feature_name, category) VALUES
 ('inventory.adjust',      'Ajustar inventario',           'INVENTORY'),
 ('inventory.purchases',   'Compras / lotes',              'INVENTORY'),
 ('inventory.incoming',    'En camino',                   'INVENTORY'),
+('inventory.supplies',    'Suministros',                 'INVENTORY'),
 -- SALES
 ('sales.create',          'Crear ventas',                 'SALES'),
 ('sales.view',            'Ver historial de ventas',      'SALES'),

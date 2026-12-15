@@ -16,6 +16,9 @@ async function handlePUT(request: NextRequest, { params }: Params) {
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, 'INVENTORY', 'canEdit', 'SUPPLIES');
   if (deny) return deny;
+  if (!auth.data.subscription.canUseSupplies) {
+    return createErrorResponse("Tu plan no incluye Suministros", 403, true);
+  }
 
   try {
     const { userId, orgId } = auth.data;
@@ -52,6 +55,9 @@ async function handleDELETE(request: NextRequest, { params }: Params) {
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, 'INVENTORY', 'canDelete', 'SUPPLIES');
   if (deny) return deny;
+  if (!auth.data.subscription.canUseSupplies) {
+    return createErrorResponse("Tu plan no incluye Suministros", 403, true);
+  }
 
   try {
     const { userId, orgId } = auth.data;

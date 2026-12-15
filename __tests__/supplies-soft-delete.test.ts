@@ -1,4 +1,5 @@
 const mockSql = jest.fn();
+let mockCanUseSupplies = true;
 
 jest.mock("@neondatabase/serverless", () => ({
   neon: jest.fn(() => mockSql),
@@ -8,7 +9,7 @@ jest.mock("@/lib/auth", () => ({
   verifyAuth: jest.fn(async () => ({
     error: null,
     status: 200,
-    data: { userId: 11, orgId: 7 },
+    data: { userId: 11, orgId: 7, subscription: { canUseSupplies: mockCanUseSupplies } },
   })),
   isAuthSuccess: jest.fn(() => true),
   requireModule: jest.fn(async () => null),
@@ -36,6 +37,14 @@ const routeParams = { params: Promise.resolve({ id: "42" }) };
 describe("soft delete de suministros", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCanUseSupplies = true;
+  });
+
+  it("bloquea el acceso directo sin tocar los suministros cuando el plan los desactiva", async () => {
+    mockCanUseSupplies = false;
+    expect((await GET(new NextRequest("http://localhost/api/supplies"))).status).toBe(403);
+    expect((await DELETE(deleteRequest(), routeParams)).status).toBe(403);
+    expect(mockSql).not.toHaveBeenCalled();
   });
 
   it("desactiva el suministro sin borrar el registro ni consultar su historial", async () => {

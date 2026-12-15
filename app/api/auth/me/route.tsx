@@ -86,6 +86,7 @@ async function handleGET(request: NextRequest) {
         sp.max_products,
         sp.max_sales_per_month,
         sp.max_storage_mb,
+        sp.max_supplies,
 
         contracted.id               AS contracted_plan_id,
         contracted.name             AS contracted_plan_name,
@@ -253,6 +254,7 @@ async function handleGET(request: NextRequest) {
             max_products:        row.max_products,
             max_sales_per_month: row.max_sales_per_month,
             max_storage_mb:      row.max_storage_mb,
+            max_supplies:         row.max_supplies,
           },
         },
         contracted_plan: {

@@ -90,7 +90,7 @@ function EditSaleContent() {
   const params = useParams();
   const { push } = useRouter();
   const { format } = useCurrency();
-  const { hasFeature } = useMe();
+  const { hasFeature, canUseSupplies } = useMe();
   const canPartialPayment = hasFeature("sales.partial_payments");
 
   const saleId = Number(params.id);
@@ -100,7 +100,7 @@ function EditSaleContent() {
   const { products } = useProducts();
   const { accounts } = useAccounts();
   const { customers } = useCustomers({ limit: 500, activeOnly: true });
-  const { supplies } = useSupplies();
+  const { supplies } = useSupplies({ enabled: canUseSupplies });
   const { inventory, mutate: mutateInventory } = useInventory({
     limit: 500,
     warehouse: sale?.warehouse_id ?? "assigned",
@@ -153,7 +153,7 @@ function EditSaleContent() {
     useState<Product | null>(null);
 
   const hasCart = cart.length > 0;
-  const hasSupplies = supplies.length > 0;
+  const hasSupplies = canUseSupplies && supplies.length > 0;
 
   // beforeunload
   useEffect(() => {
@@ -506,7 +506,7 @@ function EditSaleContent() {
         account_id: accountId,
         status: isPending ? "PENDING" : "COMPLETED",
         supplies_used:
-          suppliesUsed.length > 0
+          canUseSupplies && suppliesUsed.length > 0
             ? suppliesUsed.map((s) => ({
               supply_id: s.supply_id,
               quantity: s.quantity,
@@ -557,7 +557,7 @@ function EditSaleContent() {
         customer_id: customerId,
         account_id: accountId,
         // ⚠️ NO enviar status aquí
-        supplies_used: suppliesUsed.length > 0
+        supplies_used: canUseSupplies && suppliesUsed.length > 0
           ? suppliesUsed.map((s) => ({
             supply_id: s.supply_id,
             quantity: s.quantity,
@@ -622,6 +622,7 @@ function EditSaleContent() {
     taxRate,
     taxAmount,
     suppliesUsed,
+    showSupplyControls: canUseSupplies,
     onQuantity: updateQuantity,
     onRemove: removeFromCart,
     onPriceChange: updateItemPrice,
@@ -760,7 +761,7 @@ function EditSaleContent() {
             <p className="text-muted-foreground text-sm">
               {cart.length} producto
               {cart.length !== 1 ? "s" : ""}
-              {suppliesUsed.length > 0 &&
+              {canUseSupplies && suppliesUsed.length > 0 &&
                 ` · ${suppliesUsed.length} suministro${suppliesUsed.length !== 1 ? "s" : ""
                 }`}
               {taxRate > 0 &&
@@ -887,12 +888,12 @@ function EditSaleContent() {
       />
 
       {/* Modal suministros */}
-      <SuppliesUsedModal
+      {canUseSupplies && <SuppliesUsedModal
         open={suppliesModalOpen}
         onOpenChange={setSuppliesModalOpen}
         onConfirm={handleSuppliesConfirm}
         initialSupplies={suppliesUsed}
-      />
+      />}
 
       {/* Modal salir sin guardar */}
       {exitDialog && (

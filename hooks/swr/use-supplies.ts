@@ -60,7 +60,7 @@ function useAuthFetch() {
   };
 }
 
-export function useSupplies(params?: { search?: string; page?: number; limit?: number }) {
+export function useSupplies(params?: { search?: string; page?: number; limit?: number; enabled?: boolean }) {
   const { firebaseUser } = useAuth();
   const authFetch = useAuthFetch();
 
@@ -69,7 +69,7 @@ export function useSupplies(params?: { search?: string; page?: number; limit?: n
   if (params?.page)   qs.set("page",   String(params.page));
   if (params?.limit)  qs.set("limit",  String(params.limit));
 
-  const swrKey = firebaseUser ? `${KEY}?${qs.toString()}` : null;
+  const swrKey = firebaseUser && params?.enabled !== false ? `${KEY}?${qs.toString()}` : null;
 
   const { data, error, isLoading, mutate } = useSWR(
     swrKey,

@@ -26,8 +26,10 @@ const LANDING_PRIORITY: LandingCandidate[] = [
 export function getLandingRoute(
   getModulePermissions: (module: OrgModule, subitem?: string) => ModulePermissions,
   hasFeature: (feature: FeatureKey) => boolean,
+  canUseSupplies = false,
 ): string {
   for (const candidate of LANDING_PRIORITY) {
+    if (candidate.subitem === "SUPPLIES" && !canUseSupplies) continue;
     if ((!candidate.feature || hasFeature(candidate.feature)) &&
       getModulePermissions(candidate.module, candidate.subitem).can_view) {
       return candidate.url;

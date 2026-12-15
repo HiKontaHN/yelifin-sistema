@@ -156,6 +156,7 @@ export function useMe() {
 
   const isTrial = subscription?.status === "TRIAL" && !subscription.is_trial_expired;
   const isPastDue = subscription?.status === "PAST_DUE";
+  const canUseSupplies = hasFeature("inventory.supplies");
 
   return {
     data,
@@ -174,6 +175,7 @@ export function useMe() {
     hasFeatureInCategory,
     getModulePermissions,
     hasActiveSubscription,
+    canUseSupplies,
     isTrial,
     isPastDue,
     graceEndsAt: subscription?.grace_ends_at ?? null,

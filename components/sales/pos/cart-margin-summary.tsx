@@ -15,6 +15,7 @@ type Props = {
   totalDiscount: number;
   taxAmount: number;
   suppliesUsed: SupplyUsed[];
+  showSupplyDetail?: boolean;
 };
 
 export function CartMarginSummary({
@@ -23,6 +24,7 @@ export function CartMarginSummary({
   totalDiscount,
   taxAmount,
   suppliesUsed,
+  showSupplyDetail = true,
 }: Props) {
   const { format } = useCurrency();
   const { mask } = usePrivacyMode();
@@ -43,7 +45,7 @@ export function CartMarginSummary({
   if (!estimate.costsKnown) return null;
 
   const showProductCost = showCosts;
-  const showSuppliesCost = showCosts && estimate.suppliesCost > 0;
+  const showSuppliesCost = showSupplyDetail && showCosts && estimate.suppliesCost > 0;
   const showProfitRow = showProfit;
   if (!showProductCost && !showSuppliesCost && !showProfitRow) return null;
 
@@ -56,8 +58,8 @@ export function CartMarginSummary({
       <Separator />
       {showProductCost && (
         <div className="flex justify-between text-muted-foreground">
-          <span>Costo productos</span>
-          <span>-{format(estimate.productsCost)}</span>
+          <span>{showSupplyDetail ? "Costo productos" : "Costo total"}</span>
+          <span>-{format(estimate.productsCost + (showSupplyDetail ? 0 : estimate.suppliesCost))}</span>
         </div>
       )}
       {showSuppliesCost && (

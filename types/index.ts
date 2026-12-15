@@ -40,6 +40,7 @@ export interface SubscriptionPlan {
     max_products: number | null;
     max_sales_per_month: number | null;
     max_storage_mb: number | null;
+    max_supplies?: number | null;
   };
 }
 
@@ -98,6 +99,7 @@ export type FeatureKey =
   | 'finances.reports'
   | 'finances.receivables_payables'
   | 'inventory.incoming'
+  | 'inventory.supplies'
   | 'sales.partial_payments'
   // EVENTS
   | 'events.manage'

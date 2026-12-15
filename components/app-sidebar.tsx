@@ -212,7 +212,7 @@ export function AppSidebar() {
   const { user }  = useAuth()
   const { isMobile, setOpenMobile, state, toggleSidebar } = useSidebar()
 
-  const { getModulePermissions, isLoading: meIsLoading } = useMe()
+  const { getModulePermissions, canUseSupplies, isLoading: meIsLoading } = useMe()
   const planSlug     = user?.subscription?.plan?.slug ?? null
   const isFinanzas   = planSlug === "finanzas"
 
@@ -241,7 +241,8 @@ export function AppSidebar() {
 
   const filterByPlan = (items: NavItemDef[]) =>
     items
-      .filter(item => canViewModule(item.module, item.subitem) && planHasFeature(item.feature))
+      .filter(item => (item.subitem !== "SUPPLIES" || canUseSupplies)
+        && canViewModule(item.module, item.subitem) && planHasFeature(item.feature))
       .map(item => item.submenu
         ? { ...item, submenu: item.submenu.filter(s => canViewModule(item.module, s.subitem) && planHasFeature(s.feature)) }
         : item)

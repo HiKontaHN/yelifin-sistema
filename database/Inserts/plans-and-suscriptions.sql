@@ -39,6 +39,7 @@ INSERT INTO system_features (feature_key, feature_name, category) VALUES
 ('inventory.view',        'Ver inventario',               'INVENTORY'),
 ('inventory.adjust',      'Ajustar inventario',           'INVENTORY'),
 ('inventory.purchases',   'Compras / lotes',              'INVENTORY'),
+('inventory.supplies',    'Suministros',                 'INVENTORY'),
 -- SALES
 ('sales.create',          'Crear ventas',                 'SALES'),
 ('sales.view',            'Ver historial de ventas',      'SALES'),
@@ -122,3 +123,10 @@ SELECT
 FROM system_features
 WHERE feature_key <> 'finances.receivables_payables'
 ON CONFLICT (plan_id, feature_id) DO UPDATE SET is_enabled = EXCLUDED.is_enabled;
+
+INSERT INTO plan_features (plan_id, feature_id, is_enabled)
+SELECT p.id, f.id, (p.max_supplies IS NULL OR p.max_supplies > 0)
+FROM subscription_plans p
+CROSS JOIN system_features f
+WHERE f.feature_key = 'inventory.supplies'
+ON CONFLICT (plan_id, feature_id) DO NOTHING;

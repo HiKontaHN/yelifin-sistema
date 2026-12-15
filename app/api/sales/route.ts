@@ -248,6 +248,10 @@ async function handlePOST(request: NextRequest) {
       warehouse_id,
     } = body;
 
+    if (Array.isArray(supplies_used) && supplies_used.length > 0 && !auth.data.subscription.canUseSupplies) {
+      return createErrorResponse("Tu plan no incluye suministros en las ventas", 403, true);
+    }
+
     const isCreditSale = credit_sale === true;
 
     // ── Validaciones básicas ────────────────────────────────────────────

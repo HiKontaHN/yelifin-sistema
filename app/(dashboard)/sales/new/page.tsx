@@ -52,7 +52,7 @@ type SearchBarProps = {
 function NewSaleContent() {
   const { push } = useRouter();
   const searchParams = useSearchParams();
-  const { hasFeature, isOwner } = useMe();
+  const { hasFeature, isOwner, canUseSupplies } = useMe();
 
   const eventIdParam = searchParams.get("event_id");
   const eventId = eventIdParam ? Number(eventIdParam) : null;
@@ -70,7 +70,7 @@ function NewSaleContent() {
   const { accounts } = useAccounts();
   const { customers } = useCustomers({ limit: 500, activeOnly: true });
   const { policies: loyaltyPolicies } = useLoyaltyPolicies();
-  const { supplies } = useSupplies();
+  const { supplies } = useSupplies({ enabled: canUseSupplies });
   const { mutate: mutateEvents } = useEvents(canUseEvent);
   const { can_edit: canEditWarehouses } = useModulePermissions("ADMIN", "WAREHOUSES");
   const { activeWarehouses } = useWarehouses();
@@ -98,7 +98,7 @@ function NewSaleContent() {
   const [variantPickerProduct, setVariantPickerProduct] = useState<Product | null>(null);
 
   const hasCart = cart.length > 0;
-  const hasSupplies = supplies.length > 0;
+  const hasSupplies = canUseSupplies && supplies.length > 0;
   const canChooseWarehouse = activeWarehouses.length > 1 && (isOwner || canEditWarehouses);
 
   const handleWarehouseChange = (value: string) => {
@@ -312,7 +312,7 @@ function NewSaleContent() {
         notes: notes || undefined,
         status: isPending ? "PENDING" : "COMPLETED",
         ...(warehouseSelection !== "assigned" && { warehouse_id: Number(warehouseSelection) }),
-        supplies_used: suppliesUsed.length > 0
+        supplies_used: canUseSupplies && suppliesUsed.length > 0
           ? suppliesUsed.map((s) => ({
               supply_id: s.supply_id,
               quantity: s.quantity,
@@ -343,7 +343,7 @@ function NewSaleContent() {
   // ── Props agrupados ────────────────────────────────────────────────
   const cartProps = {
     cart, discountType, globalDiscount, subtotal, totalDiscount, total,
-    shippingCost, taxRate, taxAmount, suppliesUsed,
+    shippingCost, taxRate, taxAmount, suppliesUsed: canUseSupplies ? suppliesUsed : [],
     onQuantity: updateQuantity,
     onRemove: removeFromCart,
     onPriceChange: updateItemPrice,
@@ -438,7 +438,7 @@ function NewSaleContent() {
             <h1 className="text-2xl font-semibold tracking-tight">Nueva Venta</h1>
             <p className="text-muted-foreground text-sm">
               {cart.length} producto{cart.length !== 1 ? "s" : ""}
-              {suppliesUsed.length > 0 && ` · ${suppliesUsed.length} suministro${suppliesUsed.length !== 1 ? "s" : ""}`}
+              {canUseSupplies && suppliesUsed.length > 0 && ` · ${suppliesUsed.length} suministro${suppliesUsed.length !== 1 ? "s" : ""}`}
               {taxRate > 0 && ` · ISV ${taxRate}% incluido`}
               {shippingCost > 0 && " · envío incluido"}
               {isPending && " · pendiente"}
@@ -533,12 +533,12 @@ function NewSaleContent() {
         }}
       />
 
-      <SuppliesUsedModal
+      {canUseSupplies && <SuppliesUsedModal
         open={suppliesOpen}
         onOpenChange={setSuppliesOpen}
         onConfirm={setSuppliesUsed}
         initialSupplies={suppliesUsed}
-      />
+      />}
 
       <AlertDialog open={pendingWarehouseSelection !== null} onOpenChange={(open) => { if (!open) setPendingWarehouseSelection(null); }}>
         <AlertDialogContent>

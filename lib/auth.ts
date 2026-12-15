@@ -51,6 +51,7 @@ export type AuthUser = {
     isInGrace: boolean;
     isDegraded: boolean;
     isTrialExpired: boolean;
+    canUseSupplies: boolean;
   };
 };
 
@@ -115,6 +116,13 @@ export async function verifyAuth(
         r.is_owner            AS role_is_owner,
         os.status             AS subscription_status,
         effective.slug        AS plan_slug,
+        EXISTS (
+          SELECT 1
+          FROM plan_features pf
+          JOIN system_features sf ON sf.id = pf.feature_id
+          WHERE pf.plan_id = effective.id AND pf.is_enabled
+            AND sf.feature_key = 'inventory.supplies' AND sf.is_active
+        ) AS can_use_supplies,
         contracted.slug       AS contracted_plan_slug,
         os.grace_ends_at,
         os.is_in_grace,
@@ -179,6 +187,7 @@ export async function verifyAuth(
           isInGrace: row.is_in_grace === true,
           isDegraded: row.is_degraded === true,
           isTrialExpired: row.is_trial_expired === true,
+          canUseSupplies: row.can_use_supplies === true,
         },
       },
     };

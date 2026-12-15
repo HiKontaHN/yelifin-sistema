@@ -15,6 +15,9 @@ async function handleGET(request: NextRequest) {
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, 'INVENTORY', 'canView', 'SUPPLIES');
   if (deny) return deny;
+  if (!auth.data.subscription.canUseSupplies) {
+    return createErrorResponse("Tu plan no incluye Suministros", 403, true);
+  }
 
   try {
     const { userId, orgId } = auth.data;
@@ -69,6 +72,9 @@ async function handlePOST(request: NextRequest) {
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const deny = await requireModule(auth.data, 'INVENTORY', 'canEdit', 'SUPPLIES');
   if (deny) return deny;
+  if (!auth.data.subscription.canUseSupplies) {
+    return createErrorResponse("Tu plan no incluye Suministros", 403, true);
+  }
 
   const limit = await verifyResourceLimit(auth.data.orgId, "supplies");
   if (!limit.withinLimit) {

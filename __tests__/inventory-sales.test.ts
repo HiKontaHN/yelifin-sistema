@@ -100,6 +100,7 @@ function makeAuthUser(overrides: Partial<AuthUser> = {}): AuthUser {
     subscription: {
       status: "ACTIVE", planSlug: "pro", contractedPlanSlug: "pro",
       graceEndsAt: null, isInGrace: false, isDegraded: false, isTrialExpired: false,
+      canUseSupplies: true,
     },
     ...overrides,
     timezone: overrides.timezone ?? "America/Tegucigalpa",
@@ -733,6 +734,27 @@ describe("POST /api/sales – COMPLETED (stock reduction)", () => {
     mockSqlImpl.mockResolvedValueOnce([]);
   }
 
+  it("rechaza agregar suministros a una venta si el plan no los incluye", async () => {
+    const user = makeAuthUser();
+    user.subscription.canUseSupplies = false;
+    const auth = jest.spyOn(authModule, "verifyAuth").mockResolvedValue({
+      error: null, status: 200, data: user,
+    });
+    try {
+      mockSqlImpl.mockResolvedValueOnce([{ max_sales_per_month: null }]);
+      const { POST } = await import("@/app/api/sales/route");
+      const res = await POST(makeRequest("http://localhost/api/sales", {
+        method: "POST",
+        body: { items: [{ product_id: 1, quantity: 1 }], supplies_used: [{ supply_id: 8, quantity: 1 }] },
+      }));
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ needs_upgrade: true });
+      expect(mockSqlImpl).toHaveBeenCalledTimes(1);
+    } finally {
+      auth.mockRestore();
+    }
+  });
+
   it("returns 400 when items array is empty", async () => {
     mockSqlImpl.mockResolvedValueOnce([{ max_sales_per_month: null }]); // verifyResourceLimit
     const { POST } = await import("@/app/api/sales/route");
@@ -1199,6 +1221,20 @@ describe("PATCH /api/sales/[id] – confirm", () => {
 
   afterEach(() => {
     verifyAuthSpy.mockRestore();
+  });
+
+  it("rechaza reemplazar el historial de suministros con un arreglo vacío cuando el plan no los incluye", async () => {
+    const user = makeAuthUser();
+    user.subscription.canUseSupplies = false;
+    verifyAuthSpy.mockResolvedValueOnce({ error: null, status: 200, data: user });
+    mockSqlImpl.mockResolvedValueOnce([{ id: 100, status: "COMPLETED" }]);
+    const { PATCH } = await import("@/app/api/sales/[id]/route");
+    const request = makeRequest("http://localhost/api/sales/100", {
+      method: "PATCH", body: { action: "edit", supplies_used: [] },
+    });
+    const response = await PATCH(request, { params: Promise.resolve({ id: "100" }) });
+    expect(response?.status).toBe(403);
+    expect(mockSqlImpl).toHaveBeenCalledTimes(1);
   });
 
   it("allows mobile confirmation but keeps full editing on the web", async () => {
