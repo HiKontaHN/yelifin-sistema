@@ -111,6 +111,8 @@ function ProductActionsMenu({
   canDelete: boolean;
   canMoveInventory: boolean;
 }) {
+  const { canCreateVariants } = useFeatures();
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -136,10 +138,12 @@ function ProductActionsMenu({
                 Ajuste de inventario
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onClick={() => { const p = findProduct(item.product_id); if (p) setVariantProduct(p); }}>
-              <Layers className="size-4 mr-2 text-muted-foreground" />
-              Agregar variante
-            </DropdownMenuItem>
+            {canCreateVariants && (
+              <DropdownMenuItem onClick={() => { const p = findProduct(item.product_id); if (p) setVariantProduct(p); }}>
+                <Layers className="size-4 mr-2 text-muted-foreground" />
+                Agregar variante
+              </DropdownMenuItem>
+            )}
           </>
         )}
         {canEdit && (
@@ -184,7 +188,11 @@ function VariantActionsMenu({
   canDelete: boolean;
   canMoveInventory: boolean;
 }) {
-  if (!canEdit && !canDelete) return null;
+  const { canCreateVariants } = useFeatures();
+  const canAdjust = canEdit && canMoveInventory;
+  const canEditVariant = canEdit && canCreateVariants;
+  const canDeleteVariant = canDelete && canCreateVariants;
+  if (!canAdjust && !canEditVariant && !canDeleteVariant) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -193,26 +201,21 @@ function VariantActionsMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {canEdit && (
-          <>
-            {canMoveInventory && (
-              <>
-                <DropdownMenuItem onClick={() => setAdjustVariant({ product, variant })}>
-                  <SlidersHorizontal className="size-4 mr-2 text-muted-foreground" />
-                  Ajuste de inventario
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuItem onClick={() => setEditVariant({ product, variant })}>
-              <Pencil className="size-4 mr-2" />
-              Editar variante
-            </DropdownMenuItem>
-          </>
+        {canAdjust && (
+          <DropdownMenuItem onClick={() => setAdjustVariant({ product, variant })}>
+            <SlidersHorizontal className="size-4 mr-2 text-muted-foreground" />
+            Ajuste de inventario
+          </DropdownMenuItem>
         )}
-        {canDelete && (
+        {canEditVariant && (
+          <DropdownMenuItem onClick={() => setEditVariant({ product, variant })}>
+            <Pencil className="size-4 mr-2" />
+            Editar variante
+          </DropdownMenuItem>
+        )}
+        {canDeleteVariant && (
           <>
-            <DropdownMenuSeparator />
+            {(canAdjust || canEditVariant) && <DropdownMenuSeparator />}
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"
               onClick={() => setDeleteVariantTarget({ product, variant })}

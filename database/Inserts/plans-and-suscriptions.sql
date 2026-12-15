@@ -92,7 +92,6 @@ SELECT
 FROM system_features
 WHERE feature_key IN (
   'products.create',
-  'products.variants',
   'inventory.view',
   'inventory.adjust',
   'inventory.purchases',

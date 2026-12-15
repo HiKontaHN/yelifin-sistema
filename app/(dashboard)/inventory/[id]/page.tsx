@@ -324,7 +324,7 @@ export default function ProductDetailPage({ params }: Props) {
   const { show_costs: showCosts, show_profit: showProfit, can_edit: canEdit } = useModulePermissions("INVENTORY");
   const { can_edit: canEditIncoming } = useModulePermissions("INVENTORY", "INCOMING");
   const { can_edit: canEditSales } = useModulePermissions("SALES");
-  const { canAdjustInventory } = useFeatures();
+  const { canAdjustInventory, canCreateVariants } = useFeatures();
   const [editProduct, setEditProduct] = useState<typeof dialogProduct>(null);
   const [inventoryProduct, setInventoryProduct] = useState<typeof dialogProduct>(null);
   const [adjustProduct, setAdjustProduct] = useState<typeof dialogProduct>(null);
@@ -864,7 +864,9 @@ export default function ProductDetailPage({ params }: Props) {
                 ...(canAdjustInventory
                   ? [{ label: "Ajuste de inventario", icon: SlidersHorizontal, onClick: () => setAdjustProduct(dialogProduct) }]
                   : []),
-                { label: "Agregar variante", icon: Layers, onClick: () => setVariantProduct(dialogProduct) },
+                ...(canCreateVariants
+                  ? [{ label: "Agregar variante", icon: Layers, onClick: () => setVariantProduct(dialogProduct) }]
+                  : []),
                 { label: "Editar producto", icon: Pencil, onClick: () => setEditProduct(dialogProduct) },
               ]}
         />
