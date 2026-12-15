@@ -52,10 +52,12 @@ type SearchBarProps = {
 function NewSaleContent() {
   const { push } = useRouter();
   const searchParams = useSearchParams();
+  const { hasFeature, isOwner } = useMe();
 
   const eventIdParam = searchParams.get("event_id");
   const eventId = eventIdParam ? Number(eventIdParam) : null;
-  const backHref = eventId ? "/events" : "/sales";
+  const canUseEvent = Boolean(eventId) && hasFeature("events.manage");
+  const backHref = canUseEvent ? "/events" : "/sales";
   const [warehouseSelection, setWarehouseSelection] = useState("assigned");
   const [pendingWarehouseSelection, setPendingWarehouseSelection] = useState<string | null>(null);
 
@@ -69,8 +71,7 @@ function NewSaleContent() {
   const { customers } = useCustomers({ limit: 500, activeOnly: true });
   const { policies: loyaltyPolicies } = useLoyaltyPolicies();
   const { supplies } = useSupplies();
-  const { mutate: mutateEvents } = useEvents();
-  const { hasFeature, isOwner } = useMe();
+  const { mutate: mutateEvents } = useEvents(canUseEvent);
   const { can_edit: canEditWarehouses } = useModulePermissions("ADMIN", "WAREHOUSES");
   const { activeWarehouses } = useWarehouses();
 
@@ -324,7 +325,7 @@ function NewSaleContent() {
         ...(eventId && { event_id: eventId }),
       });
 
-      if (eventId) await mutateEvents();
+      if (canUseEvent) await mutateEvents();
 
       toast.success(
         isPending

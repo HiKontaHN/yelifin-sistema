@@ -72,7 +72,7 @@ const mainNav: NavItemDef[] = [
       { title: "Entidades",        url: "/finances/financial-entities",    subitem: "ACCOUNTS", feature: "finances.receivables_payables" },
     ],
   },
-  { title: "Eventos",     url: "/events",   icon: Calendar,  module: "EVENTS" },
+  { title: "Eventos",     url: "/events",   icon: Calendar,  module: "EVENTS", feature: "events.manage" },
   { title: "Suministros", url: "/supplies", icon: ShoppingBag, module: "INVENTORY", subitem: "SUPPLIES" },
 ]
 
@@ -234,11 +234,9 @@ export function AppSidebar() {
     return MODULE_SUBITEMS[module].some(({ code }) => getModulePermissions(module, code).can_view)
   }
 
-  // Feature del plan: mientras el perfil carga se muestra todo (el API
-  // bloquea igual).
   const planHasFeature = (feature?: string) => {
-    if (!feature || !user) return true
-    return Object.values(user.features ?? {}).flat().some((f: any) => f.key === feature)
+    if (!feature) return true
+    return Object.values(user?.features ?? {}).flat().some((f) => f.key === feature)
   }
 
   const filterByPlan = (items: NavItemDef[]) =>

@@ -91,11 +91,11 @@ async function authFetch(url: string, options?: RequestInit) {
 }
 
 // ── useEvents ──────────────────────────────────────────────────────────
-export function useEvents() {
+export function useEvents(enabled = true) {
   const { firebaseUser } = useAuth();
 
   const { data, isLoading, error, mutate } = useSWR(
-    firebaseUser ? ["events", firebaseUser.uid] : null,
+    enabled && firebaseUser ? ["events", firebaseUser.uid] : null,
     () => authFetch("/api/events"),
     { revalidateOnFocus: false }
   );

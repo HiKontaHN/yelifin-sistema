@@ -118,7 +118,7 @@ describeDatabase("suscripciones efectivas — integración con la base de desarr
     });
   });
 
-  it("pasa TRIAL vencido a Gratis de forma calculada, incluso con fecha nula", async () => {
+  it("calcula Gratis al vencer la prueba y luego persiste el plan activo una sola vez", async () => {
     await rollbackAfter(async (tx) => {
       const marker = `codex-trial-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const [scope] = await tx<{ user_id: number; trial_id: number; free_id: number }>`
@@ -128,6 +128,7 @@ describeDatabase("suscripciones efectivas — integración con la base de desarr
           (SELECT id FROM subscription_plans WHERE slug = 'free') AS free_id
       `;
 
+      const expiredOrgIds: number[] = [];
       for (const [suffix, withEndDate] of [["explicit", true], ["fallback", false]] as const) {
         const [org] = await tx<{ id: number }>`
           INSERT INTO organizations (name, slug, timezone, owner_user_id, created_at)
@@ -155,7 +156,24 @@ describeDatabase("suscripciones efectivas — integración con la base de desarr
         expect(Number(effective.effective_plan_id)).toBe(Number(scope.free_id));
         expect(effective.is_trial_expired).toBe(true);
         expect(effective.is_degraded).toBe(false);
+        expiredOrgIds.push(org.id);
       }
+
+      const [updated] = await tx<{ count: number }>`SELECT expire_trial_subscriptions() AS count`;
+      expect(updated.count).toBeGreaterThanOrEqual(expiredOrgIds.length);
+      const subscriptions = await tx<{ plan_id: number; status: string; trial_start_date: Date }>`
+        SELECT plan_id, status, trial_start_date
+        FROM org_subscriptions
+        WHERE org_id = ANY(${expiredOrgIds})
+      `;
+      expect(subscriptions).toHaveLength(expiredOrgIds.length);
+      for (const subscription of subscriptions) {
+        expect(Number(subscription.plan_id)).toBe(Number(scope.free_id));
+        expect(subscription.status).toBe("ACTIVE");
+        expect(subscription.trial_start_date).not.toBeNull();
+      }
+      const [rerun] = await tx<{ count: number }>`SELECT expire_trial_subscriptions() AS count`;
+      expect(rerun.count).toBe(0);
     });
   });
 

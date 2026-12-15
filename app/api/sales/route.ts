@@ -313,6 +313,8 @@ async function handlePOST(request: NextRequest) {
     // ── Validar evento ──────────────────────────────────────────────────
     const eventIdNum = event_id ? Number(event_id) : null;
     if (eventIdNum) {
+      const eventsFeature = await requireFeature(orgId, "events.manage");
+      if (eventsFeature) return eventsFeature;
       const [ev] = await sql`
         SELECT id FROM events WHERE id = ${eventIdNum} AND org_id = ${orgId}
       `;

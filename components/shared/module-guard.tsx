@@ -23,7 +23,7 @@ export function ModuleGuard({ module, subitem, permission = "can_view", children
   const pathname = usePathname();
   const redirectedTo = useRef<string | null>(null);
   const perms = useModulePermissions(module, subitem);
-  const { getModulePermissions, isLoading: meIsLoading } = useMe();
+  const { getModulePermissions, hasFeature, isLoading: meIsLoading } = useMe();
 
   const blocked = !perms.isLoading && !perms[permission];
   // /dashboard es el destino fijo tras login — si el rol no puede verlo,
@@ -32,7 +32,7 @@ export function ModuleGuard({ module, subitem, permission = "can_view", children
   // primera sección con acceso real.
   const isDashboard = module === "DASHBOARD";
   const autoRedirecting = blocked && isDashboard;
-  const landingRoute = autoRedirecting ? getLandingRoute(getModulePermissions) : null;
+  const landingRoute = autoRedirecting ? getLandingRoute(getModulePermissions, hasFeature) : null;
   const shouldRedirect = Boolean(
     autoRedirecting && !meIsLoading && landingRoute && landingRoute !== pathname,
   );
@@ -71,7 +71,7 @@ export function ModuleGuard({ module, subitem, permission = "can_view", children
         <Button
           variant="outline"
           size="sm"
-          onClick={() => replace(getLandingRoute(getModulePermissions))}
+          onClick={() => replace(getLandingRoute(getModulePermissions, hasFeature))}
         >
           Volver al inicio
         </Button>
