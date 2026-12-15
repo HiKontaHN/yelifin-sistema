@@ -8,6 +8,7 @@ import { PurchaseForm, PurchaseFormValue, defaultPurchaseForm } from "./purchase
 import { ExistingForm, ExistingFormValue, defaultExistingForm } from "./existing-form";
 import { PendingForm, PendingFormValue, defaultPendingForm } from "./pending-form";
 import { useTimezone } from "@/hooks/swr/use-timezone";
+import { useFeatures } from "@/hooks/use-features";
 import { todayInTimeZone } from "@/lib/date-utils";
 
 // ── Tipos públicos ─────────────────────────────────────────────────────
@@ -27,6 +28,7 @@ type Props = {
 
 // ── Componente ─────────────────────────────────────────────────────────
 export function InventorySection({ value, onChange, disabled }: Props) {
+  const { hasFeature } = useFeatures();
   const timezone = useTimezone();
   const organizationToday = todayInTimeZone(timezone);
   const isOpen = value !== null;
@@ -126,13 +128,13 @@ export function InventorySection({ value, onChange, disabled }: Props) {
             >
               Ya lo tengo
             </ModeButton>
-            <ModeButton
+            {hasFeature("inventory.incoming") && <ModeButton
               active={mode === "pending"}
               onClick={() => handleModeChange("pending")}
               disabled={disabled}
             >
               Pendiente
-            </ModeButton>
+            </ModeButton>}
           </div>
 
           {/* Form según modo */}

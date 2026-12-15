@@ -68,6 +68,7 @@ async function handleGET(request: NextRequest, { params }: Params) {
         CASE WHEN COUNT(DISTINCT pb.shipping_account_id) = 1 THEN MAX(pb.shipping_account_id) ELSE NULL END AS shipping_account_id,
         CASE WHEN COUNT(DISTINCT pb.shipping_account_id) = 1 THEN MAX(sa.name) ELSE NULL END AS shipping_account_name,
         CASE WHEN COUNT(DISTINCT pb.status)              = 1 THEN MAX(pb.status) ELSE NULL END AS status,
+        BOOL_OR(pb.status = 'PENDING') AS has_pending,
         CASE WHEN COUNT(DISTINCT pb.exchange_rate)       = 1 THEN MAX(pb.exchange_rate) ELSE NULL END AS exchange_rate,
         CASE WHEN COUNT(DISTINCT pb.is_paid)             = 1 THEN BOOL_AND(pb.is_paid) ELSE NULL END AS is_paid,
         CASE WHEN COUNT(DISTINCT pb.warehouse_id)        = 1 THEN MAX(pb.warehouse_id) ELSE NULL END AS warehouse_id,
@@ -83,6 +84,12 @@ async function handleGET(request: NextRequest, { params }: Params) {
       LEFT JOIN accounts sa ON sa.id = pb.shipping_account_id
       WHERE pb.id = ANY(${groupIds}) AND pb.org_id = ${orgId}
     `;
+
+    const { has_pending: hasPending, ...purchaseSummary } = summary ?? {};
+    if (hasPending) {
+      const incomingFeature = await requireFeature(orgId, "inventory.incoming");
+      if (incomingFeature) return incomingFeature;
+    }
 
     const items = await sql`
       SELECT
@@ -106,7 +113,7 @@ async function handleGET(request: NextRequest, { params }: Params) {
       data: {
         id:             purchaseId,
         is_group:       groupIds.length > 1,
-        ...summary,
+        ...purchaseSummary,
         items,
       },
     };
@@ -437,6 +444,9 @@ async function handlePATCH(request: NextRequest, { params }: Params) {
     if (bodyShippingAccId && bodyShippingCardId)
       return createErrorResponse("Selecciona una sola fuente de pago para el envío", 400);
 
+    const incomingFeature = await requireFeature(orgId, "inventory.incoming");
+    if (incomingFeature) return incomingFeature;
+
     // ── Validar que la compra existe y está PENDING ─────────────────
     const [purchase] = await sql`
       SELECT id, account_id, shipping_account_id, status, shipping, subtotal, total,
@@ -720,6 +730,8 @@ async function handleDELETE(request: NextRequest, { params }: Params) {
   if (feature) return feature;
   const deny = await requireModule(auth.data, 'INVENTORY', 'canDelete', 'INCOMING');
   if (deny) return deny;
+  const incomingFeature = await requireFeature(auth.data.orgId, "inventory.incoming");
+  if (incomingFeature) return incomingFeature;
 
   try {
     const { userId, orgId } = auth.data;

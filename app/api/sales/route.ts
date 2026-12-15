@@ -259,7 +259,7 @@ async function handlePOST(request: NextRequest) {
     if (!payment_method && !isCreditSale)
       return createErrorResponse("El método de pago es requerido", 400);
     if (isCreditSale) {
-      const creditFeature = await requireFeature(orgId, "finances.receivables_payables");
+      const creditFeature = await requireFeature(orgId, "sales.partial_payments");
       if (creditFeature) return creditFeature;
       if (!customer_id) return createErrorResponse("Selecciona un cliente para una venta a crédito", 400);
     }

@@ -49,6 +49,10 @@ async function handlePOST(request: NextRequest) {
     if (wh.warehouseId === null) return createErrorResponse(wh.error, 400);
     const warehouseId: number = wh.warehouseId;
 
+    if (status === "PENDING") {
+      const incomingFeature = await requireFeature(orgId, "inventory.incoming");
+      if (incomingFeature) return incomingFeature;
+    }
     if (status !== "PENDING" && status !== "COMPLETED")
       return createErrorResponse("Estado inválido", 400);
 
@@ -330,6 +334,12 @@ async function handleGET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const statusFilter   = searchParams.get("status") || null;
     const withItems      = searchParams.get("with_items") === "true";
+    const incomingFeature = !statusFilter || statusFilter === "PENDING"
+      ? await requireFeature(orgId, "inventory.incoming")
+      : null;
+    if (incomingFeature && (statusFilter === "PENDING" || incomingFeature.status !== 403)) {
+      return incomingFeature;
+    }
 
     const purchases = await sql`
       SELECT
@@ -374,6 +384,7 @@ async function handleGET(request: NextRequest) {
       LEFT JOIN purchase_batch_items pbi ON pbi.purchase_batch_id = pb.id
       WHERE pb.org_id = ${orgId}
         AND (${statusFilter}::text IS NULL OR pb.status = ${statusFilter})
+        AND (${incomingFeature === null} OR pb.status <> 'PENDING')
       GROUP BY pb.id, a.name, sa.name
       ORDER BY pb.purchase_date DESC, pb.id DESC
     `;

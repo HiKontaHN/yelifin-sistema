@@ -359,7 +359,7 @@ function NewSaleContent() {
     customerId, accountId,
     notes, grandTotal, shippingCost,
     isCreating, isPending, isCreditSale, amountPaid,
-    canCreditSale: hasFeature("finances.receivables_payables"),
+    canCreditSale: hasFeature("sales.partial_payments"),
     loyaltyTier,
     onCustomerChange: setCustomerId,
     onAccountChange: setAccountId,

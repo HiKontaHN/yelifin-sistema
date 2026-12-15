@@ -51,7 +51,7 @@ const mainNav: NavItemDef[] = [
     submenu: [
       { title: "Productos",    url: "/inventory",          subitem: "STOCK" },
       { title: "Movimientos",  url: "/inventory/movements", subitem: "MOVEMENTS", feature: "inventory.movements" },
-      { title: "En camino",    url: "/purchases/pending",   subitem: "INCOMING" },
+      { title: "En camino",    url: "/purchases/pending",   subitem: "INCOMING", feature: "inventory.incoming" },
     ],
   },
   {

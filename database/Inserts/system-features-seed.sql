@@ -11,10 +11,12 @@ INSERT INTO system_features (feature_key, feature_name, category) VALUES
 ('inventory.view',        'Ver inventario',               'INVENTORY'),
 ('inventory.adjust',      'Ajustar inventario',           'INVENTORY'),
 ('inventory.purchases',   'Compras / lotes',              'INVENTORY'),
+('inventory.incoming',    'En camino',                   'INVENTORY'),
 -- SALES
 ('sales.create',          'Crear ventas',                 'SALES'),
 ('sales.view',            'Ver historial de ventas',      'SALES'),
 ('sales.reports',         'Reportes de ventas',           'SALES'),
+('sales.partial_payments', 'Pagos parciales en ventas',   'SALES'),
 -- CUSTOMERS
 ('customers.manage',      'Gestión de clientes',          'CUSTOMERS'),
 ('customers.loyalty',     'Programa de lealtad',          'CUSTOMERS'),
@@ -22,7 +24,7 @@ INSERT INTO system_features (feature_key, feature_name, category) VALUES
 ('finances.accounts',     'Cuentas financieras',          'FINANCES'),
 ('finances.transactions', 'Transacciones',                'FINANCES'),
 ('finances.reports',      'Reportes financieros',         'FINANCES'),
-('finances.receivables_payables', 'Cuentas por cobrar y pagar', 'FINANCES'),
+('finances.receivables_payables', 'Cobros y pagos', 'FINANCES'),
 -- EVENTS
 ('events.manage',         'Gestión de eventos',           'EVENTS'),
 ('events.inventory',      'Inventario por evento',        'EVENTS'),

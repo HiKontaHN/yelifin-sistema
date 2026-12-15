@@ -65,6 +65,10 @@ async function handlePOST(request: NextRequest) {
     if (parseError) return createErrorResponse(parseError, 400);
 
     validateRows(rows);
+    if (rows.some((row) => row.estado === "pendiente")) {
+      const incomingFeature = await requireFeature(orgId, "inventory.incoming");
+      if (incomingFeature) return incomingFeature;
+    }
     const creditCardsFeature = await requireFeature(orgId, "finances.credit_cards");
     if (creditCardsFeature && creditCardsFeature.status >= 500) return creditCardsFeature;
     const canUseCreditCards = creditCardsFeature === null;

@@ -91,7 +91,7 @@ function EditSaleContent() {
   const { push } = useRouter();
   const { format } = useCurrency();
   const { hasFeature } = useMe();
-  const canPartialPayment = hasFeature("finances.receivables_payables");
+  const canPartialPayment = hasFeature("sales.partial_payments");
 
   const saleId = Number(params.id);
   const backHref = "/sales";

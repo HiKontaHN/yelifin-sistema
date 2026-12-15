@@ -19,6 +19,8 @@ async function handlePATCH(request: NextRequest, { params }: { params: Promise<{
   if (!isAuthSuccess(auth)) return createErrorResponse(auth.error, auth.status);
   const feature = await requireFeature(auth.data.orgId, "inventory.purchases");
   if (feature) return feature;
+  const incomingFeature = await requireFeature(auth.data.orgId, "inventory.incoming");
+  if (incomingFeature) return incomingFeature;
 
   try {
     const { id } = await params;

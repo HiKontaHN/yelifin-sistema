@@ -97,6 +97,8 @@ export type FeatureKey =
   | 'finances.custom_categories'
   | 'finances.reports'
   | 'finances.receivables_payables'
+  | 'inventory.incoming'
+  | 'sales.partial_payments'
   // EVENTS
   | 'events.manage'
   | 'events.inventory'

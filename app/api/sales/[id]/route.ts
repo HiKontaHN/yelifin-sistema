@@ -210,7 +210,7 @@ async function handlePATCH(request: NextRequest, { params }: Params) {
       const requestedAmountPaid = hasPartialPayment ? Number(body.amount_paid) : Number(sale.total);
 
       if (hasPartialPayment) {
-        const creditFeature = await requireFeature(orgId, "finances.receivables_payables");
+        const creditFeature = await requireFeature(orgId, "sales.partial_payments");
         if (creditFeature) return creditFeature;
         if (!sale.customer_id) return createErrorResponse("Selecciona un cliente para una venta con pago parcial", 400);
         if (!Number.isFinite(requestedAmountPaid) || requestedAmountPaid < 0 || requestedAmountPaid > Number(sale.total)) {

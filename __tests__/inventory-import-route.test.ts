@@ -6,6 +6,7 @@ import { IMPORT_PROGRESS_CONTENT_TYPE, readImportProgress } from "@/lib/import-p
 
 const mockRead = jest.fn();
 const mockWrite = jest.fn();
+const mockRequireFeature = jest.fn<Promise<Response | null>, [number, string]>();
 
 jest.mock("@neondatabase/serverless", () => ({ neon: () => (...args: unknown[]) => mockRead(...args) }));
 jest.mock("@/lib/db-transaction", () => ({
@@ -19,7 +20,7 @@ jest.mock("@/lib/auth", () => {
     isAuthSuccess: () => true,
     getModulePermissions: async () => ({ showCosts: true }),
     requireModule: async () => null,
-    requireFeature: async () => null,
+    requireFeature: (orgId: number, key: string) => mockRequireFeature(orgId, key),
     verifyResourceLimit: async () => ({ withinLimit: true }),
     createErrorResponse: (message: string, status: number) => Response.json({ message }, { status }),
   };
@@ -29,12 +30,12 @@ const sqlText = (parts: readonly string[]) => parts.join("?").replace(/\s+/g, " 
 const matching = (mock: jest.Mock, pattern: RegExp) =>
   mock.mock.calls.filter(([parts]) => pattern.test(sqlText(parts))).map(([, ...values]) => values);
 
-async function importFile() {
+async function importFile(includePending = true) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Productos");
   sheet.addRow(["sku", "nombre", "precio", "cantidad", "costo_unitario", "estado", "cuenta"]);
-  sheet.addRow(["taza", null, null, 2, 10, "listo"]);
-  sheet.addRow(["TAZA", "Taza", 25, 3, 12, "pendiente", "Caja"]);
+  if (includePending) sheet.addRow(["taza", null, null, 2, 10, "listo"]);
+  sheet.addRow(["TAZA", "Taza", 25, 3, 12, includePending ? "pendiente" : "listo", "Caja"]);
   const bytes = new Uint8Array(await workbook.xlsx.writeBuffer());
   return (query: string) => {
     const form = new FormData();
@@ -44,6 +45,7 @@ async function importFile() {
 }
 
 beforeEach(() => {
+  mockRequireFeature.mockReset().mockResolvedValue(null);
   let productExists = false;
   let id = 100;
   mockRead.mockReset().mockImplementation(async (parts: TemplateStringsArray) => {
@@ -65,6 +67,16 @@ beforeEach(() => {
     if (query.includes("FOR UPDATE")) return [{ status: "PENDING" }];
     return query.includes("RETURNING id") ? [{ id: ++id }] : [];
   });
+});
+
+it.each([true, false])("aplica En camino solo a archivos con compras pendientes (%s)", async (pending) => {
+  mockRequireFeature.mockImplementation(async (_, key) =>
+    key === "inventory.incoming" ? new Response(null, { status: 403 }) : null,
+  );
+  const send = await importFile(pending);
+  const response = await send("dry_run=true");
+  expect(response.status).toBe(pending ? 403 : 200);
+  expect(mockWrite).not.toHaveBeenCalled();
 });
 
 it.each([false, true])("vincula ambas filas de un SKU con el mismo lote (por bloques: %s)", async (chunked) => {

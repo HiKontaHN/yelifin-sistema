@@ -1,6 +1,8 @@
 ﻿// components/products/inventory-section/purchase-form.tsx
 "use client";
 
+import { useFeatures } from "@/hooks/use-features";
+
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -65,6 +67,7 @@ type Props = {
 type CostMode = "unit" | "total";
 
 export function PurchaseForm({ value, onChange, disabled }: Props) {
+  const { hasFeature } = useFeatures();
   const { accounts }       = useAccounts();
   const { creditCards }    = useCreditCards();
   const { format, symbol, currency: businessCurrency } = useCurrency();
@@ -352,7 +355,7 @@ export function PurchaseForm({ value, onChange, disabled }: Props) {
         )}
       </div>
 
-      {/* Toggle pendiente */}
+      {hasFeature("inventory.incoming") && (
       <div className="flex items-start justify-between gap-3 rounded-xl border p-3.5">
         <div className="space-y-0.5 min-w-0">
           <Label className="text-sm font-medium flex items-center gap-2 cursor-pointer">
@@ -372,6 +375,8 @@ export function PurchaseForm({ value, onChange, disabled }: Props) {
           className="shrink-0 mt-0.5"
         />
       </div>
+
+      )}
 
       {isPending && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/60 dark:bg-amber-950/20 px-3.5 py-3 text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
