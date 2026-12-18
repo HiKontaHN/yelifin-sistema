@@ -63,12 +63,12 @@ function uid() {
 
 export default function OnboardingPage() {
     const { mutate } = useSWRConfig();
-    const { firebaseUser, loading } = useAuth();
+    const { firebaseUser, loading, user } = useAuth();
     const { replace, push } = useRouter();
+    const onboardingCompleted = user?.profile?.onboarding_completed ?? false;
 
     const { industries } = useIndustries();
 
-    const [checking, setChecking] = useState(true);
     const [step, setStep] = useState<1 | 2>(1);
     const [currency, setCurrency] = useState("HNL");
     const [industryId, setIndustryId] = useState<string>(""); // string por el Select; se castea al enviar
@@ -79,25 +79,10 @@ export default function OnboardingPage() {
     ]);
 
     useEffect(() => {
-        if (loading) return;
+        if (loading || saving) return;
         if (!firebaseUser) { replace("/login"); return; }
-
-        const check = async () => {
-            try {
-                const res = await fetch("/api/onboarding");
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data?.data?.onboarding_completed) {
-                        replace("/dashboard");
-                        return;
-                    }
-                }
-            } catch { /* dejar mostrar onboarding */ }
-            setChecking(false);
-        };
-
-        check();
-    }, [firebaseUser, loading]);
+        if (onboardingCompleted) replace("/dashboard");
+    }, [firebaseUser, loading, onboardingCompleted, replace, saving]);
 
     const addAccount = () =>
         setAccounts((prev) => [...prev, { id: uid(), name: "", type: "BANK", balance: "0" }]);
@@ -145,7 +130,7 @@ export default function OnboardingPage() {
         }
     };
 
-    if (loading || checking) return <LoadingScreen />;
+    if (loading || !firebaseUser || onboardingCompleted) return <LoadingScreen />;
 
     return (
         // Mobile: ocupa toda la pantalla con scroll. Desktop: centra con padding.

@@ -40,7 +40,7 @@ import { cn } from "@/lib/utils";
 import { useInventory, VariantStock } from "@/hooks/swr/use-inventory";
 import { useWarehouses } from "@/hooks/swr/use-warehouses";
 import { useDebounce } from "@/hooks/use-debounce";
-import { useProducts, useDeleteVariant } from "@/hooks/swr/use-products";
+import { useProducts, useDeleteVariant, useRevalidateProductLists } from "@/hooks/swr/use-products";
 import { Fab } from "@/components/ui/fab";
 import { Product, ProductVariant } from "@/types";
 
@@ -601,7 +601,8 @@ export default function InventoryPage() {
     warehouse: selectedWarehouseId,
   }, { enabled: !waitingForWarehouse });
   const loadingInventory = waitingForWarehouse || loadingInventoryData;
-  const { products, mutate: mutateProducts } = useProducts();
+  const { products } = useProducts();
+  const revalidateProductLists = useRevalidateProductLists();
   const { deleteVariant, isDeleting: isDeletingVariant } = useDeleteVariant();
 
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
@@ -645,7 +646,7 @@ export default function InventoryPage() {
   const hasFilters = search || stockFilter !== "in_stock" || (showWarehouseFilter && effectiveWarehouseFilter !== defaultWarehouseKey);
 
   const handleSuccess = () => {
-    mutateProducts();
+    void revalidateProductLists();
     mutateInventory();
     mutateAccounts();
     mutateCreditCards();

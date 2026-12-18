@@ -41,7 +41,7 @@ import {
 
 import { useAuth } from "@/hooks/use-auth";
 import { useCurrency } from "@/hooks/swr/use-currency";
-import { useProduct } from "@/hooks/swr/use-products";
+import { useProduct, useRevalidateProductLists } from "@/hooks/swr/use-products";
 import { useTimezone, formatInTZ } from "@/hooks/swr/use-timezone";
 import { useModulePermissions } from "@/hooks/use-module-permissions";
 import { useFeatures } from "@/hooks/use-features";
@@ -318,6 +318,7 @@ export default function ProductDetailPage({ params }: Props) {
   const numericId          = Number(id);
   const { product, isLoading, error, mutate: mutateDetail } = useProductDetail(numericId);
   const { product: dialogProduct, mutate: mutateDialogProduct } = useProduct(numericId);
+  const revalidateProductLists = useRevalidateProductLists();
   const { format }         = useCurrency();
   const tz                 = useTimezone();
   const { push, back }     = useRouter();
@@ -358,7 +359,7 @@ export default function ProductDetailPage({ params }: Props) {
     Number(product.total_stock ?? 0) - product.variants.reduce((sum, v) => sum + Number(v.stock ?? 0), 0),
   );
   const handleDialogSuccess = () => {
-    void Promise.all([mutateDetail(), mutateDialogProduct()]);
+    void Promise.all([mutateDetail(), mutateDialogProduct(), revalidateProductLists()]);
   };
 
   const movementEditHref = (movement: MovementRow): string | null => {

@@ -40,11 +40,12 @@ export function PosProductGrid({ products, cart, onAdd, onDecrease, search }: Pr
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-20">
       {products.map((product) => {
         const hasVariants = product.variants.length > 0;
-        const cartQty = cart.find((item) => item.product_id === product.id && item.variant_id == null)?.quantity ?? 0;
-        const totalCartQty = cart.reduce(
-          (total, item) => item.product_id === product.id ? total + item.quantity : total,
-          0,
+        const productId = String(product.id);
+        const productCartItems = cart.filter(
+          (item) => String(item.product_id) === productId,
         );
+        const cartQty = productCartItems.find((item) => item.variant_id == null)?.quantity ?? 0;
+        const totalCartQty = productCartItems.reduce((total, item) => total + item.quantity, 0);
         return (
           <Card
             key={product.id}

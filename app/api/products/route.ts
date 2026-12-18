@@ -21,8 +21,32 @@ async function handleGET(request: NextRequest) {
 
   try {
     const { orgId } = auth.data;
+    const includeStock = request.nextUrl.searchParams.get("include_stock") !== "false";
 
     const products = await sql`
+      WITH product_stock AS (
+        SELECT product_id, SUM(qty_available) AS stock
+        FROM inventory_batches
+        WHERE org_id = ${orgId} AND ${includeStock}::boolean AND qty_available <> 0
+        GROUP BY product_id
+      ), active_variants AS (
+        SELECT pv.product_id, jsonb_agg(
+          jsonb_build_object(
+            'id',             pv.id,
+            'variant_name',   pv.variant_name,
+            'sku',            pv.sku,
+            'attributes',     pv.attributes,
+            'price_override', pv.price_override,
+            'image_url',      pv.image_url,
+            'is_active',      pv.is_active,
+            'created_at',     pv.created_at,
+            'updated_at',     pv.updated_at
+          ) ORDER BY pv.id
+        ) AS variants
+        FROM product_variants pv
+        WHERE pv.org_id = ${orgId} AND pv.is_active = TRUE
+        GROUP BY pv.product_id
+      )
       SELECT
         p.id,
         p.org_id,
@@ -38,35 +62,13 @@ async function handleGET(request: NextRequest) {
         p.is_active,
         p.created_at,
         p.updated_at,
-        COALESCE(SUM(ib.qty_available), 0) AS stock,
-        (
-          SELECT COALESCE(
-            jsonb_agg(
-              jsonb_build_object(
-                'id',             pv.id,
-                'variant_name',   pv.variant_name,
-                'sku',            pv.sku,
-                'attributes',     pv.attributes,
-                'price_override', pv.price_override,
-                'image_url',      pv.image_url,
-                'is_active',      pv.is_active,
-                'created_at',     pv.created_at,
-                'updated_at',     pv.updated_at
-              ) ORDER BY pv.id
-            ),
-            '[]'::jsonb
-          )
-          FROM product_variants pv
-          WHERE pv.product_id = p.id
-            AND pv.is_active  = TRUE
-        ) AS variants
+        COALESCE(ps.stock, 0) AS stock,
+        COALESCE(av.variants, '[]'::jsonb) AS variants
       FROM products p
-      LEFT JOIN inventory_batches ib
-        ON ib.product_id = p.id
-       AND ib.org_id     = p.org_id
+      LEFT JOIN product_stock ps ON ps.product_id = p.id
+      LEFT JOIN active_variants av ON av.product_id = p.id
       WHERE p.org_id    = ${orgId}
         AND p.is_active = TRUE
-      GROUP BY p.id
       ORDER BY p.created_at DESC
     `;
 

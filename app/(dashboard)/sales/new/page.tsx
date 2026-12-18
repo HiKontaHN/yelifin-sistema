@@ -17,7 +17,7 @@ import {
 import { toast } from "sonner";
 import { SearchBar } from "@/components/shared/search-bar";
 
-import { useProducts } from "@/hooks/swr/use-products";
+import { usePosProducts } from "@/hooks/swr/use-products";
 import { useCreateSale, CartItem } from "@/hooks/swr/use-sales";
 import { useAccounts } from "@/hooks/swr/use-accounts";
 import { useCustomers, useLoyaltyPolicies, computeLoyaltyTier } from "@/hooks/swr/use-costumers";
@@ -65,7 +65,6 @@ function NewSaleContent() {
     limit: 500,
     warehouse: warehouseSelection === "assigned" ? "assigned" : Number(warehouseSelection),
   });
-  const { products } = useProducts();
   const { createSale, isCreating } = useCreateSale();
   const { accounts } = useAccounts();
   const { customers } = useCustomers({ limit: 500, activeOnly: true });
@@ -96,6 +95,10 @@ function NewSaleContent() {
   const [exitDialog, setExitDialog] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [variantPickerProduct, setVariantPickerProduct] = useState<Product | null>(null);
+  const { products, availableProducts, inventoryByProductId } = usePosProducts(inventory, search);
+  const pickerStock = variantPickerProduct
+    ? inventoryByProductId.get(String(variantPickerProduct.id))
+    : undefined;
 
   const hasCart = cart.length > 0;
   const hasSupplies = canUseSupplies && supplies.length > 0;
@@ -126,32 +129,6 @@ function NewSaleContent() {
   const confirmExit = () => { setExitDialog(false); if (pendingHref) push(pendingHref); };
   const cancelExit = () => { setExitDialog(false); setPendingHref(null); };
 
- const availableProducts = useMemo(
-    () => products
-      .map((product) => {
-        const scopedInventory = inventory.find(
-          (item) => item.product_id === product.id,
-        );
-        return {
-          ...product,
-          stock: product.is_service
-            ? product.stock
-            : Number(scopedInventory?.stock ?? 0),
-        };
-      })
-      .filter((p) => {
-      const matchesSearch =
-        p.name.toLowerCase().includes(search.toLowerCase()) ||
-        (p.sku?.toLowerCase().includes(search.toLowerCase()) ?? false);
- 
-      // Mostrar si: servicio, o tiene stock disponible (incluye variantes)
-      const hasStock = p.is_service || (p.stock ?? 0) > 0;
- 
-      return matchesSearch && hasStock;
-    }),
-    [products, inventory, search]
-  );
-
   // Helper de clave — identifica un item único en el carrito
   const cartKey = (productId: number, variantId: number | null | undefined) =>
     `${productId}-${variantId ?? "base"}`;
@@ -177,7 +154,7 @@ function NewSaleContent() {
     const image      = variant?.image_url ?? product.image_url;
  
     // Stock a verificar — del producto base o de la variante
-    const invItem   = inventory.find((i) => i.product_id === product.id);
+    const invItem   = inventoryByProductId.get(String(product.id));
     const stockAvail = variantId
       ? Number(invItem?.variants_stock.find((v) => v.variant_id === variantId)?.stock ?? 0)
       : Number(invItem?.base_stock ?? product.stock ?? 0);
@@ -423,9 +400,10 @@ function NewSaleContent() {
           onOpenChange={setCartOpen}
           cart={cart}
           total={grandTotal}
-          cartProps={cartProps}
-          optionsProps={mobileOptionsProps}
-        />
+        >
+          <CartPanel {...cartProps} />
+          {cart.length > 0 && <SaleOptionsPanel {...mobileOptionsProps} />}
+        </MobileCartSheet>
       </div>
 
       {/* ════════════════════ LAYOUT DESKTOP ═════════════════════════ */}
@@ -519,14 +497,8 @@ function NewSaleContent() {
         open={!!variantPickerProduct}
         onOpenChange={(v) => !v && setVariantPickerProduct(null)}
         product={variantPickerProduct}
-        variantsStock={
-          inventory.find((i) => i.product_id === variantPickerProduct?.id)
-            ?.variants_stock ?? []
-        }
-        baseStock={
-          inventory.find((i) => i.product_id === variantPickerProduct?.id)
-            ?.base_stock ?? 0
-        }
+        variantsStock={pickerStock?.variants_stock ?? []}
+        baseStock={pickerStock?.base_stock ?? 0}
         onSelect={(product, variant) => {
           addItemToCart(product, variant);
           setVariantPickerProduct(null);

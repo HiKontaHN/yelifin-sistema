@@ -1,11 +1,12 @@
 // hooks/swr/use-products.ts
 'use client';
 
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import useSWRMutation from 'swr/mutation';
 import { useAuth } from '@/hooks/use-auth';
+import type { InventoryItem } from '@/hooks/swr/use-inventory';
 import { Product, ProductVariant } from '@/types';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 const KEY = '/api/products';
 
@@ -79,12 +80,13 @@ function useAuthFetch() {
 
 // ── useProducts — listar todos ─────────────────────────────────────────
 
-export function useProducts() {
+export function useProducts({ includeStock = true } = {}) {
   const { firebaseUser } = useAuth();
   const authFetch = useAuthFetch();
+  const url = includeStock ? KEY : `${KEY}?include_stock=false`;
 
   const { data, error, isLoading, mutate } = useSWR<ProductsResponse>(
-    firebaseUser ? KEY : null,
+    firebaseUser ? url : null,
     (url: string) => authFetch(url),
     {
       revalidateOnFocus: false,
@@ -99,6 +101,34 @@ export function useProducts() {
     error:     error?.message ?? null,
     mutate,
   };
+}
+
+export function usePosProducts(inventory: InventoryItem[], search: string) {
+  const { products } = useProducts({ includeStock: false });
+  const inventoryByProductId = useMemo(
+    () => new Map(inventory.map((item) => [String(item.product_id), item])),
+    [inventory],
+  );
+  const availableProducts = useMemo(() => {
+    const query = search.toLowerCase();
+    return products
+      .filter((product) =>
+        product.name.toLowerCase().includes(query) ||
+        product.sku?.toLowerCase().includes(query),
+      )
+      .map((product) => ({
+        ...product,
+        stock: Number(inventoryByProductId.get(String(product.id))?.stock ?? 0),
+      }))
+      .filter((product) => product.is_service || product.stock > 0);
+  }, [products, inventoryByProductId, search]);
+
+  return { products, availableProducts, inventoryByProductId };
+}
+
+export function useRevalidateProductLists() {
+  const { mutate } = useSWRConfig();
+  return () => mutate((key) => typeof key === 'string' && (key === KEY || key.startsWith(`${KEY}?`)));
 }
 
 // ── useProduct — uno por id ────────────────────────────────────────────

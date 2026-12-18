@@ -10,6 +10,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useSheetDrag } from "@/hooks/use-sheet-drag";
 import { cn } from "@/lib/utils";
 
 type ModalWidth = "sm" | "md" | "wide" | "xl" | "2xl";
@@ -33,22 +34,6 @@ const HEIGHT_CLASSES: Record<ModalHeight, string> = {
 
 // La modal se comporta como bottom sheet por debajo de este ancho (breakpoint sm)
 const SHEET_MEDIA_QUERY = "(width < 40rem)";
-const SHEET_TOP_GAP = 8;
-const DRAG_THRESHOLD = 8;
-const SNAP_THRESHOLD = 24;
-const INTERACTIVE_HEADER_ELEMENTS = "button, a, input, select, textarea, label, summary, [role='button'], [role='combobox'], [contenteditable]";
-
-type SheetGesture = {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  startedAt: number;
-  startHeight: number;
-  maxHeight: number;
-  dragging: boolean;
-};
-
-type SheetPreview = { offset: number; height?: number };
 
 type ResponsiveModalProps = {
   open: boolean;
@@ -104,11 +89,6 @@ export function ResponsiveModal({
   bodyClassName,
   contentClassName,
 }: ResponsiveModalProps) {
-  const contentRef = React.useRef<HTMLDivElement | null>(null);
-  const gestureRef = React.useRef<SheetGesture | null>(null);
-  const [expanded, setExpanded] = React.useState(false);
-  const [dragPreview, setDragPreview] = React.useState<SheetPreview | null>(null);
-
   // ── Teclado virtual (móvil) ─────────────────────────────────────────
   // La modal es un bottom sheet fixed a bottom:0 del viewport de layout.
   // Cuando el teclado aparece, el visualViewport se achica pero bottom:0
@@ -119,6 +99,13 @@ export function ResponsiveModal({
   // este listener es el respaldo para navegadores que no lo soportan
   // (Safari/iOS en versiones viejas).
   const [keyboardFix, setKeyboardFix] = React.useState<{ bottom: number; maxHeight: number } | null>(null);
+  const { sheetRef, expanded, preview, dragStyle, dragRegionProps } = useSheetDrag({
+    open,
+    onOpenChange,
+    mediaQuery: SHEET_MEDIA_QUERY,
+    enabled: dragToClose,
+    maxHeight: keyboardFix?.maxHeight,
+  });
 
   React.useEffect(() => {
     if (!open) return;
@@ -142,92 +129,17 @@ export function ResponsiveModal({
     };
   }, [open]);
 
-  React.useEffect(() => {
-    if (open && dragToClose) return;
-    gestureRef.current = null;
-    setDragPreview(null);
-    if (!open) setExpanded(false);
-  }, [open, dragToClose]);
-
-  const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    const sheet = contentRef.current;
-    const target = event.target;
-    if (!sheet || !open || !dragToClose || gestureRef.current || !event.isPrimary || event.button !== 0
-      || !window.matchMedia(SHEET_MEDIA_QUERY).matches
-      || !(target instanceof Element) || !event.currentTarget.contains(target)
-      || target.closest(INTERACTIVE_HEADER_ELEMENTS)) return;
-
-    const visibleHeight = window.visualViewport?.height ?? window.innerHeight;
-    gestureRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      startedAt: event.timeStamp,
-      startHeight: sheet.offsetHeight,
-      maxHeight: Math.max(sheet.offsetHeight, keyboardFix?.maxHeight ?? visibleHeight - SHEET_TOP_GAP),
-      dragging: false,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const updateDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    const gesture = gestureRef.current;
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
-
-    const dy = event.clientY - gesture.startY;
-    if (!gesture.dragging) {
-      const dx = Math.abs(event.clientX - gesture.startX);
-      if (dx >= DRAG_THRESHOLD && dx > Math.abs(dy)) {
-        gestureRef.current = null;
-        event.currentTarget.releasePointerCapture(event.pointerId);
-        return;
-      }
-      if (Math.abs(dy) < DRAG_THRESHOLD) return;
-      gesture.dragging = true;
-    }
-
-    setDragPreview(dy < 0
-      ? { offset: 0, height: Math.min(gesture.maxHeight, gesture.startHeight - dy) }
-      : { offset: dy });
-  };
-
-  const finishDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    const gesture = gestureRef.current;
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
-
-    gestureRef.current = null;
-    setDragPreview(null);
-    if (event.type !== "pointerup" || !gesture.dragging || !dragToClose
-      || !window.matchMedia(SHEET_MEDIA_QUERY).matches) return;
-
-    const dy = event.clientY - gesture.startY;
-    const velocity = dy / Math.max(event.timeStamp - gesture.startedAt, 1);
-    if (dy > gesture.startHeight * 0.35 || (dy > 60 && velocity > 0.5)) {
-      onOpenChange(false);
-    } else if (dy <= -SNAP_THRESHOLD) {
-      setExpanded(true);
-    } else if (dy >= SNAP_THRESHOLD && expanded) {
-      setExpanded(false);
-    }
-  };
-
   const bodyProps = {
     ...(as === "form" ? formProps : {}),
     className: cn("min-h-0 flex-1 overflow-y-auto px-5 py-4 space-y-4", bodyClassName),
     children,
   };
-  const contentStyle = {
-    ...keyboardFix,
-    "--responsive-modal-offset": dragPreview ? `${dragPreview.offset}px` : undefined,
-    "--responsive-modal-height": dragPreview?.height !== undefined ? `${dragPreview.height}px` : undefined,
-  } as React.CSSProperties;
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent
-        ref={contentRef}
-        style={contentStyle}
+        ref={sheetRef}
+        style={{ ...keyboardFix, ...dragStyle }}
         className={cn(
           "fixed bottom-0 left-0 right-0 top-auto translate-x-0 translate-y-[var(--responsive-modal-offset,0px)]",
           "w-full max-w-full rounded-t-xl rounded-b-none border-t border-x-0 border-b-0",
@@ -239,9 +151,9 @@ export function ResponsiveModal({
           WIDTH_CLASSES[width],
           "min-h-[50dvh] sm:min-h-0",
           "sm:rounded-xl sm:border",
-          (expanded || dragPreview?.height !== undefined) &&
+          (expanded || preview?.height !== undefined) &&
             "max-sm:h-[var(--responsive-modal-height,calc(100dvh-8px))] max-sm:max-h-[calc(100dvh-8px)]",
-          !dragPreview && "max-sm:transition-[translate] max-sm:ease-out motion-reduce:transition-none",
+          !preview && "max-sm:transition-[translate] max-sm:ease-out motion-reduce:transition-none",
           "data-[state=open]:animate-in data-[state=closed]:animate-out",
           "data-[state=open]:slide-in-from-bottom sm:data-[state=open]:slide-in-from-bottom-[48%]",
           "data-[state=closed]:slide-out-to-bottom sm:data-[state=closed]:slide-out-to-bottom-[48%]",
@@ -257,11 +169,7 @@ export function ResponsiveModal({
         <div
           data-slot="responsive-modal-drag-region"
           className={cn("shrink-0", dragToClose && "max-sm:touch-none max-sm:cursor-grab max-sm:select-none max-sm:active:cursor-grabbing")}
-          onPointerDown={startDrag}
-          onPointerMove={updateDrag}
-          onPointerUp={finishDrag}
-          onPointerCancel={finishDrag}
-          onLostPointerCapture={finishDrag}
+          {...dragRegionProps}
         >
           {showDragHandle && (
             <div aria-hidden="true" className="flex justify-center pt-3 pb-1 sm:hidden">

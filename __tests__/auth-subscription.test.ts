@@ -17,8 +17,8 @@ import { verifyAuth } from "@/lib/auth";
 import { GET as getProducts } from "@/app/api/products/route";
 import { GET as getProductDetail } from "@/app/api/products/[id]/detail/route";
 
-function request() {
-  return new NextRequest("http://localhost/api/products", {
+function request(query = "") {
+  return new NextRequest(`http://localhost/api/products${query}`, {
     headers: { cookie: "hikonta_auth=session-cookie" },
   });
 }
@@ -314,5 +314,23 @@ describe("subscription guard", () => {
     expect(response.status).toBe(403);
     expect(body.needs_upgrade).toBe(true);
     expect(mockSql).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    { query: "", includeStock: true, stock: "6" },
+    { query: "?include_stock=false&org_id=12", includeStock: false, stock: "0" },
+  ])("consulta el catálogo de la organización con includeStock=$includeStock", async ({ query, includeStock, stock }) => {
+    const products = [{ id: "42", name: "Café", stock, variants: [{ id: 8 }] }];
+    mockSql
+      .mockResolvedValueOnce([authRow("ACTIVE")])
+      .mockResolvedValueOnce([{ status: "ACTIVE", plan_slug: "pro" }])
+      .mockResolvedValueOnce([{ enabled: true }])
+      .mockResolvedValueOnce(products);
+
+    const response = await getProducts(request(query));
+
+    expect(response.status).toBe(200);
+    expect(mockSql).toHaveBeenNthCalledWith(4, expect.anything(), 7, includeStock, 7, 7);
+    await expect(response.json()).resolves.toEqual({ data: products, total: 1 });
   });
 });
