@@ -4,9 +4,8 @@
 import useSWR, { useSWRConfig } from 'swr';
 import useSWRMutation from 'swr/mutation';
 import { useAuth } from '@/hooks/use-auth';
-import type { InventoryItem } from '@/hooks/swr/use-inventory';
 import { Product, ProductVariant } from '@/types';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 const KEY = '/api/products';
 
@@ -103,32 +102,11 @@ export function useProducts({ includeStock = true } = {}) {
   };
 }
 
-export function usePosProducts(inventory: InventoryItem[], search: string) {
-  const { products } = useProducts({ includeStock: false });
-  const inventoryByProductId = useMemo(
-    () => new Map(inventory.map((item) => [String(item.product_id), item])),
-    [inventory],
-  );
-  const availableProducts = useMemo(() => {
-    const query = search.toLowerCase();
-    return products
-      .filter((product) =>
-        product.name.toLowerCase().includes(query) ||
-        product.sku?.toLowerCase().includes(query),
-      )
-      .map((product) => ({
-        ...product,
-        stock: Number(inventoryByProductId.get(String(product.id))?.stock ?? 0),
-      }))
-      .filter((product) => product.is_service || product.stock > 0);
-  }, [products, inventoryByProductId, search]);
-
-  return { products, availableProducts, inventoryByProductId };
-}
-
 export function useRevalidateProductLists() {
   const { mutate } = useSWRConfig();
-  return () => mutate((key) => typeof key === 'string' && (key === KEY || key.startsWith(`${KEY}?`)));
+  return () => mutate((key) => typeof key === 'string' && (
+    key === KEY || key.startsWith(`${KEY}?`) || key.startsWith('/api/inventory/pos?')
+  ));
 }
 
 // ── useProduct — uno por id ────────────────────────────────────────────

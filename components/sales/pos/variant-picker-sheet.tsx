@@ -7,32 +7,25 @@ import { Button } from "@/components/ui/button";
 import { Layers, Box } from "lucide-react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
-import { Product, ProductVariant } from "@/types";
-import { VariantStock } from "@/hooks/swr/use-inventory";
+import type { PosProduct, PosVariant } from "@/lib/pos-products";
 import { useCurrency } from "@/hooks/swr/use-currency";
 
 type Props = {
   open:            boolean;
   onOpenChange:    (v: boolean) => void;
-  product:         Product | null;
-  variantsStock?:  VariantStock[];
-  baseStock?:      number | null;
-  onSelect:        (product: Product, variant: ProductVariant | null) => void;
+  product:         PosProduct | null;
+  onSelect:        (product: PosProduct, variant: PosVariant | null) => void;
 };
 
 export function VariantPickerSheet({
-  open, onOpenChange, product, variantsStock = [], baseStock = null, onSelect,
+  open, onOpenChange, product, onSelect,
 }: Props) {
   const { format } = useCurrency();
 
   if (!product) return null;
 
-  const getVariantStock = (variantId: number): number | null => {
-    const vs = variantsStock.find((s) => s.variant_id === variantId);
-    return vs ? Number(vs.stock) : null;
-  };
-
-  const handleSelect = (variant: ProductVariant | null) => {
+  const baseStock = product.is_service ? null : product.base_stock;
+  const handleSelect = (variant: PosVariant | null) => {
     onSelect(product, variant);
     onOpenChange(false);
   };
@@ -71,7 +64,7 @@ export function VariantPickerSheet({
 
           {/* Variantes */}
           {product.variants.map((variant) => {
-            const stock = getVariantStock(variant.id);
+            const stock = product.is_service ? null : variant.stock;
             const price = variant.price_override != null
               ? Number(variant.price_override)
               : product.price;

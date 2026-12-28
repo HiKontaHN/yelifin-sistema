@@ -17,7 +17,7 @@ import {
 import { toast } from "sonner";
 import { SearchBar } from "@/components/shared/search-bar";
 
-import { usePosProducts } from "@/hooks/swr/use-products";
+import { usePosProducts } from "@/hooks/swr/use-pos-products";
 import { useCreateSale, CartItem } from "@/hooks/swr/use-sales";
 import { useAccounts } from "@/hooks/swr/use-accounts";
 import { useCustomers, useLoyaltyPolicies, computeLoyaltyTier } from "@/hooks/swr/use-costumers";
@@ -31,12 +31,11 @@ import { SuppliesUsedModal, SupplyUsed } from "@/components/sales/pos/supplies-u
 import { MobileCartSheet } from "@/components/sales/pos/mobile-cart-sheet";
 
 import { VariantPickerSheet } from "@/components/sales/pos/variant-picker-sheet";
-import { useInventory }        from "@/hooks/swr/use-inventory";
 import { applyEstimatedUnitCosts, estimateUnitCost, resolveSupplyUnitCost } from "@/lib/sale-estimate";
 import { useMe } from "@/hooks/swr/use-me";
 import { useWarehouses } from "@/hooks/swr/use-warehouses";
 import { useModulePermissions } from "@/hooks/use-module-permissions";
-import { Product, ProductVariant } from "@/types";
+import { posVariantStock, type PosProduct, type PosVariant } from "@/lib/pos-products";
 
 const ACCOUNT_TYPE_TO_PAYMENT: Record<string, string> = {
   CASH: "CASH", BANK: "TRANSFER", WALLET: "TRANSFER", OTHER: "OTHER",
@@ -61,10 +60,6 @@ function NewSaleContent() {
   const [warehouseSelection, setWarehouseSelection] = useState("assigned");
   const [pendingWarehouseSelection, setPendingWarehouseSelection] = useState<string | null>(null);
 
-  const { inventory, mutate: mutateInventory } = useInventory({
-    limit: 500,
-    warehouse: warehouseSelection === "assigned" ? "assigned" : Number(warehouseSelection),
-  });
   const { createSale, isCreating } = useCreateSale();
   const { accounts } = useAccounts();
   const { customers } = useCustomers({ limit: 500, activeOnly: true });
@@ -94,11 +89,12 @@ function NewSaleContent() {
   const [desktopStep, setDesktopStep] = useState<1 | 2>(1);
   const [exitDialog, setExitDialog] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
-  const [variantPickerProduct, setVariantPickerProduct] = useState<Product | null>(null);
-  const { products, availableProducts, inventoryByProductId } = usePosProducts(inventory, search);
-  const pickerStock = variantPickerProduct
-    ? inventoryByProductId.get(String(variantPickerProduct.id))
-    : undefined;
+  const [variantPickerProductId, setVariantPickerProductId] = useState<number | null>(null);
+  const { products, productsById, inventory, rememberProduct, gridProps } = usePosProducts({
+    warehouse: warehouseSelection === "assigned" ? "assigned" : Number(warehouseSelection),
+    search,
+  });
+  const variantPickerProduct = variantPickerProductId === null ? null : productsById.get(variantPickerProductId) ?? null;
 
   const hasCart = cart.length > 0;
   const hasSupplies = canUseSupplies && supplies.length > 0;
@@ -106,6 +102,7 @@ function NewSaleContent() {
 
   const handleWarehouseChange = (value: string) => {
     if (value === warehouseSelection) return;
+    setVariantPickerProductId(null);
     if (hasCart) setPendingWarehouseSelection(value);
     else setWarehouseSelection(value);
   };
@@ -134,30 +131,31 @@ function NewSaleContent() {
     `${productId}-${variantId ?? "base"}`;
 
   // ── Carrito ────────────────────────────────────────────────────────
-  const addToCart = (product: Product) => {
+  const addToCart = (product: PosProduct) => {
     // Si tiene variantes → abrir picker
     if (product.variants.length > 0) {
-      setVariantPickerProduct(product);
+      setVariantPickerProductId(product.id);
       return;
     }
     // Sin variantes → agregar directo (lógica original)
     addItemToCart(product, null);
   };
 
-   const addItemToCart = (product: Product, variant: ProductVariant | null) => {
+  const addItemToCart = (product: PosProduct, variant: PosVariant | null) => {
     const variantId  = variant?.id ?? null;
     const key        = cartKey(product.id, variantId);
     const price      = variant?.price_override != null
       ? Number(variant.price_override)
       : product.price;
-    const label      = variant ? variant.variant_name : product.name;
     const image      = variant?.image_url ?? product.image_url;
  
     // Stock a verificar — del producto base o de la variante
-    const invItem   = inventoryByProductId.get(String(product.id));
-    const stockAvail = variantId
-      ? Number(invItem?.variants_stock.find((v) => v.variant_id === variantId)?.stock ?? 0)
-      : Number(invItem?.base_stock ?? product.stock ?? 0);
+    const stockAvail = posVariantStock(product, variantId);
+    if (!product.is_service && stockAvail <= 0) {
+      toast.error("Sin stock disponible");
+      return;
+    }
+    rememberProduct(product);
  
     setCart((prev) => {
       const existing = prev.find((i) => cartKey(i.product_id, i.variant_id) === key);
@@ -309,7 +307,6 @@ function NewSaleContent() {
           ? `Venta ${result.data.sale_number} guardada como pendiente`
           : `Venta ${result.data.sale_number} registrada`
       );
-      mutateInventory();
       setCart([]);
       push(backHref);
     } catch (err: any) {
@@ -392,7 +389,7 @@ function NewSaleContent() {
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 pt-3 pb-4" style={{ scrollbarWidth: "none" } as React.CSSProperties}>
-          <PosProductGrid products={availableProducts} cart={cart} onAdd={addToCart} onDecrease={decreaseBaseQuantity} search={search} />
+          <PosProductGrid {...gridProps} cart={cart} onAdd={addToCart} onDecrease={decreaseBaseQuantity} search={search} />
         </div>
 
         <MobileCartSheet
@@ -466,7 +463,7 @@ function NewSaleContent() {
             <div className="col-span-3 flex flex-col min-h-0 gap-3">
              <SearchBar value={search} onChange={setSearch} placeholder="Buscar Producto" />
               <div className="flex-1 overflow-y-auto overscroll-contain" style={{ scrollbarWidth: "none" } as React.CSSProperties}>
-                <PosProductGrid products={availableProducts} cart={cart} onAdd={addToCart} onDecrease={decreaseBaseQuantity} search={search} />
+                <PosProductGrid {...gridProps} cart={cart} onAdd={addToCart} onDecrease={decreaseBaseQuantity} search={search} />
               </div>
             </div>
             <div className="col-span-2 flex flex-col min-h-0 gap-3 overflow-y-auto overscroll-contain" style={{ scrollbarWidth: "none" } as React.CSSProperties}>
@@ -495,13 +492,11 @@ function NewSaleContent() {
 
         <VariantPickerSheet
         open={!!variantPickerProduct}
-        onOpenChange={(v) => !v && setVariantPickerProduct(null)}
+        onOpenChange={(v) => !v && setVariantPickerProductId(null)}
         product={variantPickerProduct}
-        variantsStock={pickerStock?.variants_stock ?? []}
-        baseStock={pickerStock?.base_stock ?? 0}
         onSelect={(product, variant) => {
           addItemToCart(product, variant);
-          setVariantPickerProduct(null);
+          setVariantPickerProductId(null);
         }}
       />
 

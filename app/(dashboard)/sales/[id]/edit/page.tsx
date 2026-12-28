@@ -24,7 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { useCurrency } from "@/hooks/swr/use-currency";
-import { usePosProducts } from "@/hooks/swr/use-products";
+import { usePosProducts } from "@/hooks/swr/use-pos-products";
 import {
   useSale,
   usePatchSale,
@@ -34,9 +34,8 @@ import { useAccounts } from "@/hooks/swr/use-accounts";
 import { useCustomers } from "@/hooks/swr/use-costumers";
 import { useMe } from "@/hooks/swr/use-me";
 import { useSupplies } from "@/hooks/swr/use-supplies";
-import { useInventory } from "@/hooks/swr/use-inventory";
 import { applyEstimatedUnitCosts, estimateUnitCost, finiteCost, hydrateSupplyCosts, resolveSupplyUnitCost } from "@/lib/sale-estimate";
-import { Product, ProductVariant } from "@/types";
+import { posVariantStock, type PosProduct, type PosVariant } from "@/lib/pos-products";
 
 import { PosProductGrid } from "@/components/sales/pos/product-grid";
 import { MobileCartSheet } from "@/components/sales/pos/mobile-cart-sheet";
@@ -97,10 +96,6 @@ function EditSaleContent() {
   const { accounts } = useAccounts();
   const { customers } = useCustomers({ limit: 500, activeOnly: true });
   const { supplies } = useSupplies({ enabled: canUseSupplies });
-  const { inventory, mutate: mutateInventory } = useInventory(
-    { limit: 500, warehouse: sale?.warehouse_id ?? "assigned" },
-    { enabled: !!sale },
-  );
   const { editSale, confirmSale, cancelSale, isPatching } = usePatchSale(saleId);
 
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -145,15 +140,14 @@ function EditSaleContent() {
   const [pendingHref, setPendingHref] =
     useState<string | null>(null);
 
-  const [variantPickerProduct, setVariantPickerProduct] =
-    useState<Product | null>(null);
-  const { products, availableProducts, inventoryByProductId } = usePosProducts(
-    inventory,
-    search.trim() ? search : "",
-  );
-  const pickerStock = variantPickerProduct
-    ? inventoryByProductId.get(String(variantPickerProduct.id))
-    : undefined;
+  const [variantPickerProductId, setVariantPickerProductId] = useState<number | null>(null);
+  const { products, productsById, inventory, rememberProduct, gridProps } = usePosProducts({
+    warehouse: sale?.warehouse_id == null ? "assigned" : Number(sale.warehouse_id),
+    search,
+    saleId,
+    enabled: !!sale && sale.status !== "CANCELLED",
+  });
+  const variantPickerProduct = variantPickerProductId === null ? null : productsById.get(variantPickerProductId) ?? null;
 
   const hasCart = cart.length > 0;
   const hasSupplies = canUseSupplies && supplies.length > 0;
@@ -280,15 +274,15 @@ function EditSaleContent() {
   }, [supplies, supplyHydrateKey]);
 
   // carrito
-  const addToCart = (product: Product) => {
+  const addToCart = (product: PosProduct) => {
     if (product.variants.length > 0) {
-      setVariantPickerProduct(product);
+      setVariantPickerProductId(product.id);
       return;
     }
     addItemToCart(product, null);
   };
 
-  const addItemToCart = (product: Product, variant: ProductVariant | null) => {
+  const addItemToCart = (product: PosProduct, variant: PosVariant | null) => {
     const variantId  = variant == null ? null : Number(variant.id);
     const key        = cartKey(product.id, variantId);
     const price      = variant?.price_override != null
@@ -296,10 +290,8 @@ function EditSaleContent() {
       : product.price;
     const image      = variant?.image_url ?? product.image_url;
 
-    const invItem    = inventoryByProductId.get(String(product.id));
-    const stockAvail = variantId
-      ? Number(invItem?.variants_stock.find((v) => Number(v.variant_id) === Number(variantId))?.stock ?? 0)
-      : Number(invItem?.base_stock ?? product.stock ?? 0);
+    const stockAvail = posVariantStock(product, variantId);
+    rememberProduct(product);
 
     setCart((prev) => {
       const existing = prev.find(
@@ -348,16 +340,14 @@ function EditSaleContent() {
   const updateQuantity = (id: number, delta: number, variantId?: number | null) => {
     if (delta > 0) {
       const key      = cartKey(id, variantId);
-      const invItem  = inventoryByProductId.get(String(id));
-      const stockAvail = variantId
-        ? Number(invItem?.variants_stock.find((v) => Number(v.variant_id) === Number(variantId))?.stock ?? 0)
-        : Number(invItem?.base_stock ?? 0);
+      const product = productsById.get(Number(id));
+      const stockAvail = product ? posVariantStock(product, variantId) : 0;
       const initialQty   = initialQuantities.get(key) ?? 0;
       const effectiveMax = stockAvail + initialQty;
 
       setCart((prev) => {
         const item = prev.find((i) => cartKey(i.product_id, i.variant_id) === key);
-        if (item && item.quantity >= effectiveMax) {
+        if (item && !product?.is_service && item.quantity >= effectiveMax) {
           toast.error(`Stock máximo: ${effectiveMax} unidades`);
           return prev;
         }
@@ -491,7 +481,6 @@ function EditSaleContent() {
       };
 
       await editSale(payload);
-      mutateInventory();
       toast.success("Venta actualizada");
       push("/sales");
     } catch (err: any) {
@@ -544,7 +533,6 @@ function EditSaleContent() {
       // 2. Luego completar la venta (cambiar status)
       await confirmSale(isPartialPayment ? amountPaid : undefined);
 
-      mutateInventory();
       toast.success("Venta completada");
       push("/sales");
     } catch (err: any) {
@@ -560,7 +548,6 @@ function EditSaleContent() {
 
     try {
       await cancelSale();
-      mutateInventory();
       toast.success("Venta cancelada");
       push("/sales");
     } catch (err: any) {
@@ -701,7 +688,7 @@ function EditSaleContent() {
           } as React.CSSProperties}
         >
           <PosProductGrid
-            products={availableProducts}
+            {...gridProps}
             cart={cart}
             onAdd={addToCart}
             onDecrease={decreaseBaseQuantity}
@@ -792,7 +779,7 @@ function EditSaleContent() {
                 } as React.CSSProperties}
               >
                 <PosProductGrid
-                  products={availableProducts}
+                  {...gridProps}
                   cart={cart}
                   onAdd={addToCart}
                   onDecrease={decreaseBaseQuantity}
@@ -847,13 +834,11 @@ function EditSaleContent() {
       {/* Picker de variantes */}
       <VariantPickerSheet
         open={!!variantPickerProduct}
-        onOpenChange={(v) => !v && setVariantPickerProduct(null)}
+        onOpenChange={(v) => !v && setVariantPickerProductId(null)}
         product={variantPickerProduct}
-        variantsStock={pickerStock?.variants_stock ?? []}
-        baseStock={pickerStock?.base_stock ?? 0}
         onSelect={(product, variant) => {
           addItemToCart(product, variant);
-          setVariantPickerProduct(null);
+          setVariantPickerProductId(null);
         }}
       />
 

@@ -1,27 +1,21 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CartItem } from "@/hooks/swr/use-sales";
-import type { Product } from "@/types";
+import type { PosProduct } from "@/lib/pos-products";
 import { PosProductGrid } from "../product-grid";
 
-const product: Product = {
-  // The catalog API serializes the PostgreSQL bigint ID as text.
-  id: "42" as unknown as number,
-  user_id: 1,
+const product: PosProduct = {
+  id: 42,
   name: "Café",
-  description: null,
   sku: null,
-  barcode: null,
   price: 100,
   image_url: null,
-  is_active: true,
-  created_at: "",
-  updated_at: "",
   stock: 10,
+  base_stock: 10,
+  base_avg_unit_cost: 2,
   is_service: false,
-  service_cost: 0,
+  service_cost: null,
   variants: [],
-  variants_count: 0,
 };
 
 const cartItem: CartItem = {
@@ -43,6 +37,11 @@ function renderGrid(cart: CartItem[], catalogProduct = product) {
       onAdd: jest.fn(),
       onDecrease: jest.fn(),
       search: "",
+      isLoading: false,
+      page: 2,
+      hasMore: true,
+      onPageChange: jest.fn(),
+      onRetry: jest.fn(),
     }),
   );
 }
@@ -64,16 +63,13 @@ describe("PosProductGrid", () => {
   it("sums the selected variants for the product in the corner", () => {
     const variants = [1, 2].map((id) => ({
       id,
-      user_id: product.user_id,
-      product_id: cartItem.product_id,
       variant_name: `Variante ${id}`,
       sku: null,
       attributes: null,
       price_override: null,
       image_url: null,
-      is_active: true,
-      created_at: "",
-      updated_at: "",
+      stock: 3,
+      avg_unit_cost: 2,
     }));
     const markup = renderGrid(
       [
@@ -81,9 +77,10 @@ describe("PosProductGrid", () => {
         { ...cartItem, variant_id: 2, quantity: 3 },
         { ...cartItem, product_id: 43, quantity: 10 },
       ],
-      { ...product, variants, variants_count: variants.length },
+      { ...product, variants },
     );
 
     expect(cornerQuantity(markup)).toBe("5");
+    expect(markup).toContain("Página 2");
   });
 });
