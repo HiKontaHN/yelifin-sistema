@@ -17,6 +17,7 @@ import { Fab } from "@/components/ui/fab";
 import { ResponsiveModal } from "@/components/shared/responsive-modal";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DataTableTimeSection, type DataTableTimeSectionColumn } from "@/components/shared/data-table-time-section";
+import { SearchBar } from "@/components/shared/search-bar";
 import { SummaryStats } from "@/components/shared/summary-stats";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccounts } from "@/hooks/swr/use-accounts";
@@ -36,6 +37,7 @@ type AccountTab = "receivable" | "payable";
 type ViewMode = "accounts" | "owners";
 type OwnerSummary = { id: string; name: string; accounts: any[]; total: number; paid: number; balance: number; active: number };
 
+const normalizeSearch = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 const isPending = (row: { status: string }) => isPendingReceivablePayable(row.status);
 const getOwnerId = (tab: AccountTab, row: any) => tab === "payable"
   ? `entity-${row.entity_id}`
@@ -49,6 +51,7 @@ export default function ReceivablesPayablesPage({ initialTab = "receivable" }: {
   const [tab, setTab] = useState<AccountTab>(initialTab);
   const [viewMode, setViewMode] = useState<ViewMode>("accounts");
   const [statusFilter, setStatusFilter] = useState<AccountStatusFilter>("pending");
+  const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   const [target, setTarget] = useState<PaymentTarget | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -223,7 +226,15 @@ export default function ReceivablesPayablesPage({ initialTab = "receivable" }: {
     pending: result.pending + Number(isPending(row)),
   }), { total: 0, paid: 0, balance: 0, pending: 0 }), [allRows]);
   const ownerCount = new Set(allRows.map((row) => getOwnerId(tab, row))).size;
-  const displayedRows = viewMode === "accounts" ? rows : ownerRows;
+  const query = normalizeSearch(search);
+  const matchesSearch = (value: string | null | undefined) => normalizeSearch(value ?? "").includes(query);
+  const displayedRows = viewMode === "accounts"
+    ? rows.filter((row) => !query || matchesSearch(getName(row)) || matchesSearch(row.description))
+    : ownerRows.filter((owner) => !query || matchesSearch(owner.name));
+  const tableError = includeCancelled ? accountHistory.error : (tab === "receivable" ? receivables.error : payables.error);
+  const emptyState = tableError?.message ?? (query
+    ? "No se encontraron resultados para esta búsqueda."
+    : accountStatusFilters.find(({ value }) => value === statusFilter)?.empty);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(displayedRows.length / pageSize)));
   const pagedRows = displayedRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   useEffect(() => {
@@ -352,6 +363,15 @@ export default function ReceivablesPayablesPage({ initialTab = "receivable" }: {
         ))}
       </div>
 
+      <SearchBar
+        value={search}
+        onChange={(value) => { setSearch(value); setPage(1); }}
+        placeholder={viewMode === "accounts"
+          ? tab === "receivable" ? "Buscar por persona o descripción..." : "Buscar por entidad o descripción..."
+          : tab === "receivable" ? "Buscar persona..." : "Buscar entidad..."}
+        className="sm:max-w-md"
+      />
+
       <DataTableTimeSection
         columns={viewMode === "accounts" ? accountColumns : ownerColumns}
         data={pagedRows}
@@ -359,7 +379,7 @@ export default function ReceivablesPayablesPage({ initialTab = "receivable" }: {
         renderMobileRow={viewMode === "accounts" ? renderMobileAccount : renderMobileOwner}
         onRowClick={(row: any) => viewMode === "accounts" ? router.push(`/finances/receivables-payables/${tab === "receivable" ? "cobrar" : "pagar"}/${row.id}`) : router.push(ownerDetailPath(row))}
         isLoading={isLoadingTable}
-        emptyState={(includeCancelled ? accountHistory.error?.message : undefined) ?? accountStatusFilters.find(({ value }) => value === statusFilter)?.empty}
+        emptyState={emptyState}
         recordLabel={viewMode === "accounts" ? (tab === "receivable" ? "cuentas por cobrar" : "cuentas por pagar") : (tab === "receivable" ? "personas" : "entidades")}
         ariaLabel={viewMode === "accounts" ? (tab === "receivable" ? "Cuentas por cobrar" : "Cuentas por pagar") : (tab === "receivable" ? "Personas con cuentas por cobrar" : "Entidades con cuentas por pagar")}
         minWidth={900}

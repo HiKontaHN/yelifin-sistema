@@ -1,43 +1,30 @@
-﻿// components/dashboard/credit-card-debt-widget.tsx
 "use client";
 
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { CreditCard, DollarSign } from "lucide-react";
 import { useCurrency } from "@/hooks/swr/use-currency";
 
 type Props = {
-  debtLocal:  number;
-  debtUsd:    number;
-  isLoading:  boolean;
+  debtLocal: number;
+  debtUsd: number;
 };
 
-export function CreditCardDebtWidget({ debtLocal, debtUsd, isLoading }: Props) {
+export function CreditCardDebtWidget({ debtLocal, debtUsd }: Props) {
   const { format, currency } = useCurrency();
 
-  if (!isLoading && debtLocal === 0 && debtUsd === 0) return null;
+  if (debtLocal <= 0 && debtUsd <= 0) return null;
 
   return (
-      <Card className="border-destructive/40 bg-destructive/5">
-       <Link href="/finances/credit-cards">
-          <CardContent className="p-4 pt-0 pb-0">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <div className="size-8 rounded-lg bg-destructive/10 flex items-center justify-center">
+    <Card className="border-destructive/40 bg-destructive/5">
+      <Link href="/finances/credit-cards">
+        <CardContent className="p-4 pt-0 pb-0">
+          <div className="flex items-center gap-2 mb-3">
+            <div className="size-8 rounded-lg bg-destructive/10 flex items-center justify-center">
               <CreditCard className="size-4 text-destructive" />
             </div>
             <p className="text-sm font-semibold">Deuda en tarjetas de crédito</p>
           </div>
-          
-        </div>
-
-        {isLoading ? (
-          <div className="flex gap-6">
-            <Skeleton className="h-8 w-28" />
-            <Skeleton className="h-8 w-20" />
-          </div>
-        ) : (
           <div className="flex flex-wrap gap-6">
             {debtLocal > 0 && (
               <div>
@@ -58,9 +45,8 @@ export function CreditCardDebtWidget({ debtLocal, debtUsd, isLoading }: Props) {
               </div>
             )}
           </div>
-        )}
-      </CardContent>
-       </Link>
+        </CardContent>
+      </Link>
     </Card>
   );
 }

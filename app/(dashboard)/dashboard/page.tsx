@@ -231,7 +231,6 @@ export default function DashboardPage() {
         <CreditCardDebtWidget
           debtLocal={m?.credit_card_debt?.local ?? 0}
           debtUsd={m?.credit_card_debt?.usd ?? 0}
-          isLoading={isLoading}
         />
       )}
       <MobileSummary
