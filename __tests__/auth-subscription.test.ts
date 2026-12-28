@@ -13,7 +13,7 @@ jest.mock("@/lib/firebase-admin", () => ({
 }));
 
 import { NextRequest } from "next/server";
-import { verifyAuth } from "@/lib/auth";
+import { getModulePermissions, requireModule, verifyAuth, verifyAuthAndSubscription } from "@/lib/auth";
 import { GET as getProducts } from "@/app/api/products/route";
 import { GET as getProductDetail } from "@/app/api/products/[id]/detail/route";
 
@@ -24,7 +24,7 @@ function request(query = "") {
 }
 
 function authRow(
-  status: "ACTIVE" | "PAST_DUE" | "EXPIRED",
+  status: "TRIAL" | "ACTIVE" | "PAST_DUE" | "EXPIRED" | "CANCELLED",
   overrides: Record<string, unknown> = {},
 ) {
   return {
@@ -112,7 +112,7 @@ describe("subscription guard", () => {
 
   it("mantiene la suscripción como requisito del detalle móvil", async () => {
     mockVerifyIdToken.mockResolvedValue({ uid: "firebase-1", email_verified: true });
-    mockSql.mockResolvedValueOnce([authRow("EXPIRED")]).mockResolvedValueOnce([{ status: "EXPIRED" }]);
+    mockSql.mockResolvedValueOnce([authRow("EXPIRED")]);
     const req = new NextRequest("http://localhost/api/products/42/detail", {
       headers: { authorization: "Bearer firebase-token" },
     });
@@ -120,14 +120,13 @@ describe("subscription guard", () => {
     const response = await getProductDetail(req, { params: Promise.resolve({ id: "42" }) });
 
     expect(response.status).toBe(403);
-    expect(mockSql).toHaveBeenCalledTimes(2);
+    expect(mockSql).toHaveBeenCalledTimes(1);
   });
 
   it("sirve el detalle móvil dentro de la organización y oculta costos privados", async () => {
     mockVerifyIdToken.mockResolvedValue({ uid: "firebase-1", email_verified: true });
     mockSql
       .mockResolvedValueOnce([authRow("ACTIVE", { role_is_owner: false, owner_user_id: 2 })])
-      .mockResolvedValueOnce([{ status: "ACTIVE" }])
       .mockResolvedValueOnce([{ enabled: true }])
       .mockResolvedValueOnce([{ can_view: true }])
       .mockResolvedValueOnce([{ id: 42, is_service: true, service_cost: 9, price: 50 }])
@@ -149,7 +148,7 @@ describe("subscription guard", () => {
     const response = await getProductDetail(req, { params: Promise.resolve({ id: "42" }) });
 
     expect(response.status).toBe(200);
-    expect(mockSql).toHaveBeenNthCalledWith(5, expect.anything(), 42, 7);
+    expect(mockSql).toHaveBeenNthCalledWith(4, expect.anything(), 42, 7);
     expect((await response.json()).data).toMatchObject({
       id: 42, service_cost: null, avg_cost: null, margin_pct: null, service_cost_history: [],
     });
@@ -289,23 +288,65 @@ describe("subscription guard", () => {
     });
   });
 
-  it("responde 403 en una ruta protegida para una organización EXPIRED", async () => {
-    mockSql
-      .mockResolvedValueOnce([authRow("EXPIRED")])
-      .mockResolvedValueOnce([{ status: "EXPIRED", plan_slug: "pro" }]);
+  it.each(["EXPIRED", "CANCELLED"] as const)("responde 403 para una suscripción %s sin volver a consultarla", async (status) => {
+    mockSql.mockResolvedValueOnce([authRow(status)]);
 
     const response = await getProducts(request());
     const body = await response.json();
 
     expect(response.status).toBe(403);
     expect(body).toEqual({ error: "Tu suscripción no está activa" });
+    expect(mockSql).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["TRIAL", "ACTIVE", "PAST_DUE"] as const)("acepta la suscripción %s con la lectura de autenticación", async (status) => {
+    mockSql.mockResolvedValueOnce([authRow(status)]);
+
+    expect((await verifyAuthAndSubscription(request())).data?.subscription.status).toBe(status);
+    expect(mockSql).toHaveBeenCalledTimes(1);
+  });
+
+  it("comparte la lectura de permisos del mismo submódulo durante una petición", async () => {
+    mockSql
+      .mockResolvedValueOnce([authRow("ACTIVE", { role_is_owner: false, owner_user_id: 2 })])
+      .mockResolvedValueOnce([{ can_view: true, show_costs: false }])
+      .mockResolvedValueOnce([{ can_view: false, show_costs: false }]);
+    const { data } = await verifyAuth(request());
+    if (!data) throw new Error("Se esperaba una sesión válida");
+
+    const [denial, permissions] = await Promise.all([
+      requireModule(data, "INVENTORY", "canView", "INCOMING"),
+      getModulePermissions(data, "INVENTORY", "INCOMING"),
+    ]);
+    expect(denial).toBeNull();
+    expect(permissions).toMatchObject({ canView: true, showCosts: false });
     expect(mockSql).toHaveBeenCalledTimes(2);
+
+    expect((await requireModule(data, "INVENTORY", "canView"))?.status).toBe(403);
+    expect(mockSql).toHaveBeenCalledTimes(3);
+  });
+
+  it("vuelve a consultar permisos del mismo rol en la siguiente petición", async () => {
+    const member = authRow("ACTIVE", { role_is_owner: false, owner_user_id: 2 });
+    mockSql
+      .mockResolvedValueOnce([member])
+      .mockResolvedValueOnce([{ can_view: true, show_costs: true }])
+      .mockResolvedValueOnce([member])
+      .mockResolvedValueOnce([]);
+    const first = await verifyAuth(request());
+    if (!first.data) throw new Error("Se esperaba una sesión válida");
+    expect((await getModulePermissions(first.data, "PRODUCTS")).showCosts).toBe(true);
+
+    const second = await verifyAuth(request());
+    if (!second.data) throw new Error("Se esperaba una sesión válida");
+    expect((await requireModule(second.data, "PRODUCTS", "canView"))?.status).toBe(403);
+    expect((await getModulePermissions(second.data, "PRODUCTS")).showCosts).toBe(false);
+    expect(mockSql).toHaveBeenCalledTimes(4);
   });
 
   it("responde 403 si el plan no incluye la feature de la ruta", async () => {
     mockSql
       .mockResolvedValueOnce([authRow("ACTIVE")])
-      .mockResolvedValueOnce([{ status: "ACTIVE", plan_slug: "pro" }])
       .mockResolvedValueOnce([{ enabled: false }]);
 
     const response = await getProducts(request());
@@ -313,7 +354,7 @@ describe("subscription guard", () => {
 
     expect(response.status).toBe(403);
     expect(body.needs_upgrade).toBe(true);
-    expect(mockSql).toHaveBeenCalledTimes(3);
+    expect(mockSql).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -323,14 +364,13 @@ describe("subscription guard", () => {
     const products = [{ id: "42", name: "Café", stock, variants: [{ id: 8 }] }];
     mockSql
       .mockResolvedValueOnce([authRow("ACTIVE")])
-      .mockResolvedValueOnce([{ status: "ACTIVE", plan_slug: "pro" }])
       .mockResolvedValueOnce([{ enabled: true }])
       .mockResolvedValueOnce(products);
 
     const response = await getProducts(request(query));
 
     expect(response.status).toBe(200);
-    expect(mockSql).toHaveBeenNthCalledWith(4, expect.anything(), 7, includeStock, 7, 7);
+    expect(mockSql).toHaveBeenNthCalledWith(3, expect.anything(), 7, includeStock, 7, 7);
     await expect(response.json()).resolves.toEqual({ data: products, total: 1 });
   });
 });

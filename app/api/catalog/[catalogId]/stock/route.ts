@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server";
 
 import { isCatalogId, type CatalogStockEvent } from "@/lib/catalog-stock";
 import { attachCatalogStockSocket } from "@/lib/catalog-stock-realtime";
-import { findPublicCatalogOrganization, readPublicCatalogStock } from "@/lib/public-catalog-stock";
+import { findPublicCatalogOrganization, readPublicCatalogStockForHttp } from "@/lib/public-catalog-stock";
 import { getClientIP, rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -35,7 +35,7 @@ async function handleGET(request: NextRequest, { params }: { params: Promise<{ c
       return await upgradeWebSocket((socket) => attachCatalogStockSocket(socket, catalogId, orgId), { maxPayload: 1024 });
     }
 
-    const stock = await readPublicCatalogStock(catalogId);
+    const stock = await readPublicCatalogStockForHttp(catalogId);
     if (!stock) return new Response(null, { status: 404, headers: NO_CACHE });
     return Response.json({ type: "stock", stock } satisfies CatalogStockEvent, { headers: NO_CACHE });
   } catch {

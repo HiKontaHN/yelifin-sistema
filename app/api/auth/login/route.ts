@@ -84,6 +84,7 @@ async function handlePOST(req: NextRequest) {
         u.email,
         u.display_name,
         u.is_active,
+        EXISTS (SELECT 1 FROM partners p WHERE p.user_id = u.id) AS is_partner,
         up.business_name,
         up.timezone,
         up.currency,
@@ -111,8 +112,7 @@ async function handlePOST(req: NextRequest) {
     // ensureOrgExists() de abajo (su fallback de migración "crea una org si
     // no tiene") le provisionaría un negocio + trial de 30 días a una
     // cuenta que no es de un emprendedor.
-    const [partner] = await sql`SELECT id FROM partners WHERE user_id = ${user.id} LIMIT 1`;
-    if (partner) {
+    if (user.is_partner) {
       return NextResponse.json(
         { error: "Esta cuenta es de HiKonta Partners — inicia sesión en partners.hikonta.com" },
         { status: 403 }

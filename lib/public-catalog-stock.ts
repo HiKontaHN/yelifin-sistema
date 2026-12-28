@@ -2,6 +2,17 @@ import { neon } from "@neondatabase/serverless";
 
 import { isCatalogId, type CatalogStock } from "@/lib/catalog-stock";
 
+const pendingHttpStock = new Map<string, Promise<CatalogStock | null>>();
+
+export function readPublicCatalogStockForHttp(catalogId: string): Promise<CatalogStock | null> {
+  const pending = pendingHttpStock.get(catalogId);
+  if (pending) return pending;
+
+  const stock = readPublicCatalogStock(catalogId).finally(() => pendingHttpStock.delete(catalogId));
+  pendingHttpStock.set(catalogId, stock);
+  return stock;
+}
+
 export async function findPublicCatalogOrganization(catalogId: string): Promise<string | null> {
   if (!isCatalogId(catalogId)) return null;
   const sql = neon(process.env.DATABASE_URL!);

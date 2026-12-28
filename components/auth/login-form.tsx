@@ -54,11 +54,12 @@ export function LoginForm() {
     try {
       await authReady;
       const user = await authenticate();
+      const forceTokenRefresh = method === "google" || pendingGoogle !== null;
 
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken: await user.getIdToken(true) }),
+        body: JSON.stringify({ idToken: await user.getIdToken(forceTokenRefresh) }),
       });
 
       const result = await response.json();

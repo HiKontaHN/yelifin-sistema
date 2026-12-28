@@ -96,7 +96,7 @@ export function monitorRoute<Args extends unknown[], Result extends Response | u
 
 export async function savePresence(userId: number, orgId: number, name: string, idleMs: number) {
   const seen = Date.now();
-  const active = idleMs < 300_000 ? seen - idleMs : 0;
+  const active = seen - idleMs;
   await sql()`
     INSERT INTO system_monitoring_presence (user_id, org_id, display_name, seen_at, active_at)
     VALUES (${userId}, ${orgId}, ${name.slice(0, 200)}, ${new Date(seen).toISOString()}, ${new Date(active).toISOString()})

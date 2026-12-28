@@ -59,6 +59,14 @@ type AuthResult =
   | { error: string; status: number; data: null; needsUpgrade?: boolean }
   | { error: null; status: 200; data: AuthUser; needsUpgrade?: never };
 
+const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["TRIAL", "ACTIVE", "PAST_DUE"]);
+const INACTIVE_SUBSCRIPTION = {
+  error: "Tu suscripción no está activa",
+  status: 403,
+  data: null,
+  needsUpgrade: true,
+} as const;
+
 type MobileAuthOptions = {
   allowMobileRead?: boolean;
   mobileWriteMethod?: "POST" | "PATCH" | "DELETE";
@@ -247,14 +255,8 @@ export async function verifySubscription(
       return { error: "Suscripción no encontrada", status: 404, data: null };
     }
 
-    const validStatuses = ["TRIAL", "ACTIVE", "PAST_DUE"];
-    if (!validStatuses.includes(subscription.status)) {
-      return {
-        error: "Tu suscripción no está activa",
-        status: 403,
-        data: null,
-        needsUpgrade: true,
-      };
+    if (!ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status)) {
+      return { ...INACTIVE_SUBSCRIPTION };
     }
 
     return {
@@ -329,6 +331,42 @@ export async function requireFeature(
   return null;
 }
 
+// verifyAuth crea un objeto por petición. Las lecturas se comparten solo dentro de ese contexto.
+const modulePermissionReads = new WeakMap<AuthUser, Map<string, Promise<ModulePermissions | null>>>();
+
+async function queryModulePermissions(roleId: number, module: OrgModule, subitem: string): Promise<ModulePermissions | null> {
+  const [perm] = await sql`
+    SELECT can_view, can_edit, can_delete, show_costs, show_profit
+    FROM org_role_permissions
+    WHERE role_id = ${roleId} AND module = ${module} AND subitem = ${subitem}
+  `;
+  return perm ? {
+    canView:    perm.can_view,
+    canEdit:    perm.can_edit,
+    canDelete:  perm.can_delete,
+    showCosts:  perm.show_costs,
+    showProfit: perm.show_profit,
+  } : null;
+}
+
+async function readModulePermissions(auth: AuthUser, module: OrgModule, subitem: string) {
+  let reads = modulePermissionReads.get(auth);
+  if (!reads) {
+    reads = new Map();
+    modulePermissionReads.set(auth, reads);
+  }
+
+  const key = `${module}:${subitem}`;
+  const pending = reads.get(key) ?? queryModulePermissions(auth.roleId, module, subitem);
+  reads.set(key, pending);
+  try {
+    return await pending;
+  } catch (error) {
+    if (reads.get(key) === pending) reads.delete(key);
+    throw error;
+  }
+}
+
 // ── verifyModuleAccess ─────────────────────────────────────────────────
 // Verifica que el rol del usuario tenga el permiso requerido en un módulo.
 // El OWNER (isOwner=true) siempre tiene acceso total — no hace query a DB.
@@ -342,23 +380,9 @@ export async function verifyModuleAccess(
   if (auth.isOwner) return { allowed: true };
 
   try {
-    const [perm] = await sql`
-      SELECT can_view, can_edit, can_delete, show_costs, show_profit
-      FROM org_role_permissions
-      WHERE role_id = ${auth.roleId} AND module = ${module} AND subitem = ${subitem}
-    `;
-
+    const perm = await readModulePermissions(auth, module, subitem);
     if (!perm) return { allowed: false, error: "Sin acceso a este módulo" };
-
-    const map: Record<keyof ModulePermissions, boolean> = {
-      canView:    perm.can_view,
-      canEdit:    perm.can_edit,
-      canDelete:  perm.can_delete,
-      showCosts:  perm.show_costs,
-      showProfit: perm.show_profit,
-    };
-
-    return { allowed: map[permission] };
+    return { allowed: perm[permission] };
   } catch (error) {
     console.error("Error en verifyModuleAccess:", error);
     return { allowed: false, error: "Error al verificar permisos" };
@@ -453,26 +477,12 @@ export async function getModulePermissions(
   }
 
   try {
-    const [perm] = await sql`
-      SELECT can_view, can_edit, can_delete, show_costs, show_profit
-      FROM org_role_permissions
-      WHERE role_id = ${auth.roleId} AND module = ${module} AND subitem = ${subitem}
-    `;
-
-    if (!perm) {
-      return { canView: false, canEdit: false, canDelete: false, showCosts: false, showProfit: false };
-    }
-
-    return {
-      canView:    perm.can_view,
-      canEdit:    perm.can_edit,
-      canDelete:  perm.can_delete,
-      showCosts:  perm.show_costs,
-      showProfit: perm.show_profit,
-    };
+    const permissions = await readModulePermissions(auth, module, subitem);
+    if (permissions) return { ...permissions };
   } catch {
-    return { canView: false, canEdit: false, canDelete: false, showCosts: false, showProfit: false };
+    // Si falla la lectura, se ocultan todos los datos protegidos por el módulo.
   }
+  return { canView: false, canEdit: false, canDelete: false, showCosts: false, showProfit: false };
 }
 
 // ── verifyResourceLimit ────────────────────────────────────────────────
@@ -633,16 +643,9 @@ export async function verifyAuthAndSubscription(
   const authResult = await verifyAuth(request, options);
   if (authResult.error !== null) return authResult;
 
-  const subResult = await verifySubscription(authResult.data.orgId);
-  if (subResult.error !== null) {
-    return {
-      error: subResult.error,
-      status: subResult.status,
-      data: null,
-      needsUpgrade: "needsUpgrade" in subResult ? subResult.needsUpgrade : false,
-    };
+  if (!ACTIVE_SUBSCRIPTION_STATUSES.has(authResult.data.subscription.status)) {
+    return { ...INACTIVE_SUBSCRIPTION };
   }
-
   return authResult;
 }
 
